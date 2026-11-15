@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synapsis</title>
+<style>
+:root{--bg:#0c0c0a;--p1:#121210;--p2:#171714;--p3:#1f1f1b;--line:#2a2a25;--fg:#ecebe3;--mut:#8d8c80;--dim:#5f5e56;--lime:#d4ef3a;--limebg:rgba(212,239,58,.13);--men:#8cc8ff;--menbg:rgba(140,200,255,.14);--warn:#ffb454;--warnbg:rgba(255,180,84,.10);--ok:#7be0a0;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+button{font:inherit;color:var(--fg);background:var(--p3);border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer}
+button:hover{border-color:var(--mut)}
+button.pri{background:var(--lime);color:#111;border-color:var(--lime);font-weight:600}
+button.ghost{background:transparent}
+button.sm{padding:3px 9px;font-size:12px}
+input,select{font:inherit;color:var(--fg);background:var(--p3);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+input:focus,select:focus{outline:none;border-color:var(--mut)}
+#app{display:grid;grid-template-columns:56px 236px 1fr 236px;height:100vh}
+.rail{border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:12px 0;gap:10px}
+.logo{width:36px;height:36px;border-radius:10px;background:var(--lime);color:#111;font-weight:700;display:flex;align-items:center;justify-content:center;font-family:Georgia,serif;font-size:20px}
+.side{background:var(--p1);border-right:1px solid var(--line);padding:12px 8px;overflow:auto}
+.ws{font-weight:600;padding:4px 8px 10px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.ws small{display:block;color:var(--mut);font-weight:400;font-size:12px}
+.sec{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);padding:12px 8px 4px}
+.sec button{padding:0 7px;font-size:14px;line-height:20px}
+.item{display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:6px;cursor:pointer;color:var(--mut)}
+.item:hover,.item.on{background:var(--p3);color:var(--fg)}
+.item .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .st{font-size:11px;color:var(--dim)}
+.item .st.ready{color:var(--lime)}
+.item.arch .nm{text-decoration:line-through;color:var(--dim)}
+.item .beside{opacity:0;padding:0 4px;font-size:13px;color:var(--mut)}
+.item:hover .beside{opacity:1}
+.mem{font-size:12px;color:#bdbcb1;padding:3px 8px;border-left:2px solid var(--lime);margin:5px 8px;cursor:pointer}
+.mem:hover{color:var(--fg)}
+.mem.sup{text-decoration:line-through;border-color:var(--dim);color:var(--dim)}
+.mem.q{border-color:var(--warn)}
+.main{display:flex;flex-direction:column;min-width:0;background:var(--p2)}
+.top{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--p1)}
+.top .title{font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top label{font-size:12px;color:var(--mut);display:flex;align-items:center;gap:6px}
+.spend{font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:3px 10px;white-space:nowrap}
+.main{min-height:0;overflow:hidden}
+.panes{flex:1;display:flex;min-height:0}
+.pane{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;border-right:1px solid var(--line)}
+.pane:last-child{border-right:none}
+.pane.focus .ph{box-shadow:inset 0 -2px 0 var(--lime)}
+.ph{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);min-height:46px}
+.ph .t{font-weight:600;white-space:nowrap}
+.ph .d{color:var(--mut);font-size:12px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list{flex:1;overflow:auto;padding:12px 10px 4px}
+.msg{display:flex;gap:10px;padding:6px;border-radius:8px}
+.msg:hover{background:rgba(255,255,255,.025)}
+.msg.flash,.sys.flash{animation:fl 1.6s}
+@keyframes fl{0%,50%{background:var(--limebg)}100%{background:transparent}}
+.av{width:32px;height:32px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;background:var(--menbg);color:var(--men);position:relative}
+.av.ai{border-radius:9px;background:var(--limebg);color:var(--lime)}
+.mb{flex:1;min-width:0}
+.mh{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.mh b{font-weight:600}
+.badge{font-size:10px;padding:1px 5px;border-radius:4px;background:var(--limebg);color:var(--lime);font-weight:600}
+.tm{font-size:11px;color:var(--dim)}
+.tx{color:#d8d7cf;overflow-wrap:anywhere}
+.men{color:var(--men);background:var(--menbg);border-radius:4px;padding:0 3px}
+.cmd{color:var(--lime);background:var(--limebg);border-radius:4px;padding:1px 6px;font-family:Consolas,monospace;font-size:13px}
+.rq{font-size:12px;color:var(--mut);margin-bottom:2px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rq:hover{color:var(--fg)}
+.rq .arr{color:var(--dim);margin-right:4px}
+.sys{text-align:center;color:var(--mut);font-size:12px;padding:5px 0;border-radius:8px}
+.sys .line{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:3px 12px;background:var(--p1)}
+.card{border:1px solid var(--line);background:var(--p1);border-radius:10px;padding:10px 12px;margin-top:6px}
+.card.warn{border-color:var(--warn);background:var(--warnbg)}
+.card.merge{border-color:var(--lime)}
+.card h4{margin:0 0 6px;font-size:13px}
+.card ul,.card ol{margin:4px 0 6px;padding-left:18px}
+.card li{margin:4px 0}
+.card li.sup{text-decoration:line-through;color:var(--dim)}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.kind{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-right:6px;white-space:nowrap}
+.src{font-size:11px;color:var(--men);cursor:pointer}
+.src:hover{text-decoration:underline}
+.typing{height:20px;font-size:12px;color:var(--mut);padding:0 16px}
+.comp{position:relative;padding:0 14px 14px}
+.comp input{width:100%;padding:11px 12px}
+.comp input:disabled{opacity:.5}
+.pop{position:absolute;bottom:60px;left:14px;right:14px;background:var(--p1);border:1px solid var(--line);border-radius:8px;overflow:hidden;display:none;z-index:5;max-height:240px;overflow-y:auto}
+.pop div{padding:7px 10px;cursor:pointer;display:flex;gap:10px;align-items:center}
+.pop div.sel,.pop div:hover{background:var(--p3)}
+.pop small{color:var(--mut);margin-left:auto;font-size:12px}
+.banner{margin:0 14px 10px;padding:8px 10px;border-radius:8px;background:var(--p1);border:1px dashed var(--line);color:var(--mut);font-size:12px}
+.members{background:var(--p1);border-left:1px solid var(--line);padding:12px 8px;overflow:auto}
+.mem-row{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;cursor:pointer}
+.mem-row:hover{background:var(--p3)}
+.mem-row .av{width:28px;height:28px;font-size:11px}
+.dot{position:absolute;right:-2px;bottom:-2px;width:10px;height:10px;border-radius:50%;border:2px solid var(--p1);background:var(--dim)}
+.dot.on{background:var(--ok)}
+.mem-row .meta{font-size:11px;color:var(--dim)}
+.pill{font-size:10px;border-radius:999px;padding:0 6px;border:1px solid var(--line);color:var(--mut);white-space:nowrap}
+.pill.working{color:var(--lime);border-color:var(--lime)}
+.pill.paused{color:var(--warn);border-color:var(--warn)}
+.mem-row.gone{opacity:.5}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:20}
+.modal{width:min(740px,94vw);max-height:88vh;overflow:auto;background:var(--p1);border:1px solid var(--line);border-radius:14px;padding:20px 22px}
+.modal h3{margin:0;font-family:Georgia,serif;font-weight:400;font-size:26px}
+.modal .sub{color:var(--mut);font-size:13px;margin:4px 0 12px}
+.modal h5{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);margin:16px 0 6px}
+.fnd{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;cursor:pointer}
+.fnd input{margin-top:3px;accent-color:var(--lime)}
+.cf{border:1px solid var(--warn);background:var(--warnbg);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.cf .vs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.cf .vs div{background:var(--p1);border-radius:8px;padding:8px;font-size:13px}
+.cf label{display:block;font-size:13px;margin:4px 0;cursor:pointer}
+.cf input{accent-color:var(--lime)}
+.mf{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.err{color:#ff8a80;font-size:12px;min-height:16px;margin-top:4px}
+.guide{position:fixed;right:250px;bottom:16px;width:340px;max-height:72vh;overflow:auto;background:var(--p1);border:1px solid var(--lime);border-radius:12px;padding:12px 14px;z-index:10;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.guide.hidden{display:none}
+.guide h4{margin:0 0 4px;display:flex;justify-content:space-between;align-items:center}
+.guide p{margin:0 0 8px;color:var(--mut);font-size:12px}
+.step{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
+.step:last-child{border-bottom:none}
+.step .n{color:var(--lime);font-weight:600;width:18px;flex-shrink:0}
+.step .s{flex:1}
+.step code{color:var(--lime);font-size:12px;display:block;margin-top:2px}
+.step.done{opacity:.45}
+@media (max-width:1150px){#app{grid-template-columns:56px 210px 1fr}.members{display:none}.guide{right:16px}}
+.joinwrap{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:30}
+.joincard{width:min(440px,92vw);background:var(--p1);border:1px solid var(--line);border-radius:14px;padding:26px}
+.joincard h1{font-family:Georgia,serif;font-weight:400;font-size:30px;margin:0 0 4px}
+.joincard p{color:var(--mut);margin:0 0 18px}
+.joincard .people{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--p1);border:1px solid var(--warn);color:var(--fg);padding:9px 16px;border-radius:8px;z-index:40;display:none}
+.pill-ai{font-size:12px;border-radius:999px;padding:3px 10px;white-space:nowrap;border:1px solid var(--line);color:var(--mut)}
+.pill-ai.on{border-color:var(--lime);color:var(--lime)}
+.conn{font-size:12px;color:var(--warn)}
+</style>
+</head>
+<body>
+<div id="app">
+  <nav class="rail"><div class="logo" title="Synapsis">S</div></nav>
+  <aside class="side">
+    <div class="ws">Synapsis<small id="wsSub">Shared workspace</small></div>
+    <div class="sec">Channels</div>
+    <div id="chanList"></div>
+    <div class="sec">Threads <button class="ghost" data-action="newThread" title="New thread" aria-label="New thread">+</button></div>
+    <div id="threadList"></div>
+    <div class="sec">Shared memory</div>
+    <div id="memList"></div>
+  </aside>
+  <main class="main">
+    <header class="top">
+      <span class="title" id="title"></span>
+      <span class="conn" id="conn"></span>
+      <label>You are <select id="viewer"></select></label>
+      <button class="sm" data-action="splitView">Split view</button>
+      <span class="pill-ai" id="aiPill"></span>
+      <span class="spend" id="spend" title="Placeholder: real billing is not in the MVP"></span>
+      <button class="sm" data-action="help">Help</button>
+    </header>
+    <div class="panes" id="panes"></div>
+  </main>
+  <aside class="members" id="members"></aside>
+</div>
+<div id="modalRoot"></div>
+<div class="toast" id="toast" role="status"></div>
+<div class="joinwrap" id="join" style="display:none">
+  <div class="joincard">
+    <h1>Synapsis<span style="color:var(--lime)">.</span></h1>
+    <p>Join your team's shared room. Pick your name, or type a new one.</p>
+    <div class="people" id="joinPeople"></div>
+    <div style="display:flex;gap:8px"><input id="joinName" placeholder="Your name" style="flex:1"><button class="pri" data-action="joinNew">Join</button></div>
+    <div class="err" id="joinErr"></div>
+  </div>
+</div>
+
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+
+let S=null;                                   // shared state, pushed by the server
+const L={me:null,panes:['general'],focus:'general',flash:null,pendingOpen:null};  // this browser only
+const paneEls={};let MR=null;let es=null;
+
+const COMMANDS=[
+  {c:'/goal',a:'what the team is trying to do',d:'Set the team goal (agents read it)'},
+  {c:'/split',a:'task, task, task',d:'Coordinator splits the goal into parallel agents'},
+  {c:'/thread',a:'Name @Agent @Agent',d:'Create a thread and add agents'},
+  {c:'/merge',a:'ThreadName',d:'Open an AI merge request for a thread'},
+  {c:'/merge',a:'@Agent @Agent',d:'Merge agents into one'},
+  {c:'/summary',a:'',d:'Coordinator posts a catch-up summary'},
+  {c:'/help',a:'',d:'Show all commands'}
+];
+
+/* ---------- server calls ---------- */
+async function post(url,body){
+  try{const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});return await r.json()}
+  catch(e){return {error:'Could not reach the Synapsis server.'}}
+}
+async function api(type,payload){
+  const res=await post('/api/action',Object.assign({me:L.me,type},payload||{}));
+  if(res.error&&type!=='approveMR')toast(res.error);
+  return res;
+}
+function toast(t){const el=$('#toast');el.textContent=t;el.style.display='block';clearTimeout(toast._t);toast._t=setTimeout(()=>el.style.display='none',3500)}
+
+function connect(){
+  if(es)es.close();
+  es=new EventSource('/events?me='+encodeURIComponent(L.me));
+  es.onmessage=e=>{S=JSON.parse(e.data);$('#conn').textContent='';
+    if(L.pendingOpen&&S.conts[L.pendingOpen]){openPane(L.pendingOpen,true);L.pendingOpen=null}
+    render()};
+  es.onerror=()=>{$('#conn').textContent='Reconnecting…'};
+}
+async function joinAs(name){
+  const res=await post('/api/join',{name});
+  if(res.error){$('#joinErr').textContent=res.error;return}
+  L.me=res.id;store.set('synapsis.me',res.id);$('#join').style.display='none';connect();
+}
+async function showJoin(){
+  $('#join').style.display='flex';
+  let names=['Jongree','Lia','Utku'];
+  try{const r=await fetch('/api/people');names=(await r.json()).names||names}catch(e){}
+  $('#joinPeople').innerHTML=names.map(n=>`<button data-action="joinAs" data-n="${esc(n)}">${esc(n)}</button>`).join('');
+  $('#joinName').focus();
+}
+
+/* ---------- helpers on shared state ---------- */
+function nameOf(id){return S.people[id]?S.people[id].name:S.agents[id]?S.agents[id].name:'Synapsis'}
+function byHandle(h){h=h.toLowerCase();for(const p of Object.values(S.people))if(p.handle.toLowerCase()===h)return{kind:'person',o:p};for(const a of Object.values(S.agents))if(a.handle.toLowerCase()===h)return{kind:'agent',o:a};return null}
+function threads(){return S.threadOrder.map(id=>S.conts[id])}
+function fmt(t){let h=esc(t);h=h.replace(/^(\/[\w-]+)/,'<span class="cmd">$1</span>');h=h.replace(/@(\w+)/g,(m0,h1)=>byHandle(h1)?`<span class="men">@${h1}</span>`:m0);return h.replace(/\n/g,'<br>')}
+function src(cid,msg,label){return `<span class="src" data-action="goto" data-cid="${cid}" data-msg="${msg}">${esc(label)}</span>`}
+
+/* ---------- sending ---------- */
+async function send(cid,raw){
+  const text=raw.trim();if(!text)return;
+  const res=await api('send',{cid,text});
+  if(res.openMR)openMR(res.openMR);
+}
+
+/* ---------- merge request (reviewed here, applied on the server) ---------- */
+function openMR(tid){
+  const t=S.conts[tid];if(!t||t.archived)return;
+  const fs=t.findings.map(id=>S.findings[id]).filter(f=>!f.merged);
+  const conflicts=[];
+  fs.forEach(f=>{if(!f.tag)return;const mm=S.memory.find(x=>!x.sup&&x.tag===f.tag&&x.text!==f.text);if(mm)conflicts.push({f,other:mm,choice:'open'})});
+  MR={tid,fs,conflicts};renderMR();
+}
+function renderMR(){
+  if(!MR){$('#modalRoot').innerHTML='';return}
+  const t=S.conts[MR.tid];const cset=new Set(MR.conflicts.map(c=>c.f.id));
+  const normal=MR.fs.filter(f=>!cset.has(f.id));
+  let h=`<div class="overlay" data-action="closeMR-bg"><div class="modal" role="dialog" aria-label="AI merge request">
+    <h3>AI merge request</h3>
+    <div class="sub">#${esc(t.name)} → #general · owner ${esc(nameOf(t.owner))} · agents: ${esc(t.agents.map(nameOf).join(', ')||'none')} · people: ${esc(t.people.map(nameOf).join(', '))}</div>`;
+  if(t.status==='working')h+=`<div class="cf" style="margin-bottom:8px">Agents in this branch are still working, so the list below may be incomplete. You can merge now or wait.</div>`;
+  if(MR.conflicts.length){
+    h+=`<h5>Conflicts to resolve (${MR.conflicts.length})</h5>`;
+    MR.conflicts.forEach((c,i)=>{
+      h+=`<div class="cf"><b>${esc(cap(c.f.tag))} conflict</b> <span class="tm">Both can't be true. Pick one before merging.</span>
+        <div class="vs"><div><span class="kind">This branch</span><br>${esc(c.f.text)}<br>${src(c.f.tid,c.f.msg,nameOf(c.f.agent)+' in #'+t.name)}</div>
+        <div><span class="kind">Already merged</span><br>${esc(c.other.text)}<br>${src(c.other.tid,c.other.msg,'#'+c.other.threadName+' · approved by '+nameOf(c.other.approver))}</div></div>
+        ${[['this','Keep this branch (replaces the merged one)'],['existing','Keep what is already merged'],['neither','Reject both'],['open','Keep both as an open question for the team']].map(([v,l])=>`<label><input type="radio" name="cf${i}" value="${v}" data-action="cfChoice" data-i="${i}" ${c.choice===v?'checked':''}> ${l}</label>`).join('')}</div>`;
+    });
+  }
+  h+=`<h5>What this branch produced (${normal.length}) · pick what to merge</h5>`;
+  if(!normal.length)h+=`<div class="sub">No other findings.</div>`;
+  normal.forEach(f=>{h+=`<label class="fnd"><input type="checkbox" onchange="var e=document.getElementById('mrErr');if(e)e.textContent=''" data-fid="${f.id}" ${f.kind==='Note'?'':'checked'}><div><span class="kind">${esc(f.kind)}</span>${esc(f.text)}<br>${src(f.tid,f.msg,'Source: '+nameOf(f.agent)+' · '+(S.msgs[f.msg]?S.msgs[f.msg].time:'')+' · #'+t.name)}</div></label>`});
+  h+=`<div class="mf"><span class="sub" style="margin:0">Approving as <b>${esc(nameOf(L.me))}</b>. Anything you leave unticked stays in the archived branch.</span>
+    <span class="err" id="mrErr" style="flex:1;text-align:right"></span><span style="white-space:nowrap"><button class="ghost" data-action="closeMR">Cancel</button> <button class="pri" data-action="approveMR">Merge selected</button></span></div></div></div>`;
+  $('#modalRoot').innerHTML=h;
+}
+async function approveMR(){
+  if(!MR||approveMR.busy)return;approveMR.busy=true;
+  const picked=[...document.querySelectorAll('#modalRoot input[data-fid]')].filter(x=>x.checked).map(x=>x.dataset.fid);
+  const choices={};MR.conflicts.forEach(c=>choices[c.f.id]=c.choice);
+  const res=await api('approveMR',{tid:MR.tid,picked,choices});approveMR.busy=false;
+  if(res.error){const e=$('#mrErr');if(e)e.textContent=res.error;return}
+  MR=null;renderMR();
+}
+
+/* ---------- rendering ---------- */
+function setHTML(el,h){if(el._h===h)return false;el._h=h;el.innerHTML=h;return true}
+function cardHTML(m){
+  const c=m.card;
+  switch(c.type){
+    case 'split':return `<div class="card"><h4>Proposed split · ${c.tasks.length} parallel agents</h4><ul>${c.tasks.map(t=>`<li><b>${esc(cap(t.split(/\s+/)[0]))} Agent</b> · ${esc(t)}</li>`).join('')}</ul>${c.state==='pending'?`<div class="row"><button class="pri sm" data-action="confirmSplit" data-msg="${m.id}">Confirm split</button><button class="sm ghost" data-action="cancelSplit" data-msg="${m.id}">Cancel</button></div>`:`<span class="tm">${c.state==='confirmed'?'Confirmed':'Cancelled'}</span>`}</div>`;
+    case 'suggest':return `<div class="card"><h4>Suggested threads</h4><ul>${c.groups.map(g=>`<li><b>#${esc(g.name)}</b> · ${esc(g.agents.map(nameOf).join(', '))}</li>`).join('')}</ul>${c.state==='pending'?`<div class="row"><button class="pri sm" data-action="acceptSuggest" data-msg="${m.id}">Create these threads</button><button class="sm ghost" data-action="newThread">Make my own</button></div>`:'<span class="tm">Created</span>'}</div>`;
+    case 'conflict':return `<div class="card warn"><h4>Conflict: ${esc(c.tag)}</h4><ul>${c.opts.map(o=>`<li><b>${esc(o.value)}</b> · asked by ${esc(nameOf(o.by))} ${S.msgs[o.msg]?src(S.msgs[o.msg].cid,o.msg,'view message'):''}</li>`).join('')}</ul>${c.state==='open'?`<div class="row">${c.opts.map((o,i)=>`<button class="sm" data-action="resolve" data-msg="${m.id}" data-i="${i}">Use ${esc(o.value)}</button>`).join('')}</div>`:`<span class="tm">Resolved: ${esc(c.opts[c.chosen].value)} · chosen by ${esc(nameOf(c.by))}</span>`}</div>`;
+    case 'result':return `<div class="card"><ul>${c.findings.map(id=>{const f=S.findings[id];return f?`<li><span class="kind">${esc(f.kind)}</span>${esc(f.text)}</li>`:''}).join('')}</ul>${c.ready&&!S.conts[m.cid].archived?`<div class="row"><button class="pri sm" data-action="openMR" data-tid="${m.cid}">Review merge request</button></div>`:''}</div>`;
+    case 'mergeResult':return `<div class="card merge"><h4>Merged into shared memory · ${c.items.length} item(s)</h4><ul>${c.items.map(id=>{const x=S.memory.find(y=>y.id===id);return x?`<li class="${x.sup?'sup':''}"><span class="kind">${esc(x.kind)}</span>${esc(x.text)}<br>${src(x.tid,x.msg,'from #'+x.threadName+' · '+nameOf(x.agent)+' · approved by '+nameOf(x.approver))}</li>`:''}).join('')}</ul><span class="tm">${c.left} item(s) left in the archived branch.</span> <button class="sm ghost" data-action="open" data-cid="${c.tid}">View archived thread</button></div>`;
+    case 'plan':{const mem=S.memory.filter(x=>c.ids?c.ids.includes(x.id):!x.sup),dec=mem.filter(x=>x.kind!=='Open question'),q=mem.filter(x=>x.kind==='Open question');
+      return `<div class="card merge"><h4>Plan from merged decisions</h4><ol>${dec.map(x=>`<li>${esc(x.text)}<br>${src(x.tid,x.msg,'#'+x.threadName+' · approved by '+nameOf(x.approver))}</li>`).join('')}</ol>${q.length?`<h4>Still open</h4><ul>${q.map(x=>`<li>${esc(x.text)}</li>`).join('')}</ul>`:''}<span class="tm">New branches will start with this context.</span></div>`}
+    case 'summary':return `<div class="card"><ul>${c.lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ul></div>`;
+    case 'help':return `<div class="card"><ul>${COMMANDS.map(x=>`<li><span class="cmd">${x.c}</span> <span class="tm">${esc(x.a)}</span> · ${esc(x.d)}</li>`).join('')}<li><span class="men">@Name</span> · ping a person or agent. Agents only answer when pinged.</li><li><span class="men">@Name</span> take over ThreadName · hand a thread to someone</li></ul></div>`;
+    case 'openThread':return S.conts[c.tid]?`<div class="row"><button class="sm" data-action="open" data-cid="${c.tid}">Open #${esc(S.conts[c.tid].name)}</button><button class="sm ghost" data-action="beside" data-cid="${c.tid}">Open beside</button></div>`:'';
+    case 'handoff':return `<div class="card"><span class="tm">Context attached: ${c.count} recent message(s), ${c.fcount} finding(s).</span> <button class="sm ghost" data-action="open" data-cid="${c.tid}">Open thread</button></div>`;
+    case 'agentMerge':return `<div class="card"><span class="tm">Carried over: ${c.f} finding(s), ${c.i} instruction(s), ${c.th} thread(s).</span></div>`;
+  }
+  return '';
+}
+function msgHTML(m){
+  if(m.visibleTo&&m.visibleTo!==L.me)return'';
+  const priv=m.visibleTo?'<span class="tm"> · only visible to you</span>':'';
+  const fl=L.flash&&L.flash.id===m.id&&Date.now()<L.flash.until?' flash':'';
+  if(m.atype==='system'&&!m.card)return `<div class="sys${fl}" data-mid="${m.id}"><span class="line">${fmt(m.text)}</span>${priv}</div>`;
+  let av,nm,badge='';
+  if(m.atype==='person'){const p=S.people[m.author]||{ini:'?',name:'?'};av=`<div class="av">${esc(p.ini)}</div>`;nm=p.name}
+  else if(m.atype==='agent'){const a=S.agents[m.author];av=`<div class="av ai">${esc(a.handle.slice(0,2))}</div>`;nm=a.name;badge='<span class="badge">AI</span>'}
+  else{av='<div class="av ai">S</div>';nm='Synapsis';badge='<span class="badge">SYSTEM</span>'}
+  let rq='';
+  if(m.replyTo&&S.msgs[m.replyTo]){const r=S.msgs[m.replyTo];rq=`<div class="rq" data-action="goto" data-cid="${r.cid}" data-msg="${r.id}"><span class="arr">↱</span>replying to <b>${esc(nameOf(r.author))}</b>: ${esc(r.text.slice(0,90))}</div>`}
+  return `<div class="msg${fl}" data-mid="${m.id}">${av}<div class="mb">${rq}<div class="mh"><b>${esc(nm)}</b>${badge}<span class="tm">${m.time}</span>${priv}</div><div class="tx">${fmt(m.text)}</div>${m.card?cardHTML(m):''}</div></div>`;
+}
+function headerHTML(c){
+  const close=L.panes.length>1?`<button class="sm ghost" data-action="closePane" data-cid="${c.id}" aria-label="Close pane">✕</button>`:'';
+  if(c.type==='channel')return `<span class="t"># ${esc(c.name)}</span><span class="d">${esc(c.desc)}</span>${close}`;
+  const d=`owner ${nameOf(c.owner)} · agents: ${c.agents.map(nameOf).join(', ')||'none'} · ${c.findings.length} finding(s)`;
+  return `<span class="t">↳ ${esc(c.name)}</span><span class="d">${esc(d)}</span>${c.archived?'<span class="pill">archived</span>':`<button class="sm" data-action="openMR" data-tid="${c.id}">Merge request</button>`}${close}`;
+}
+function createPane(cid){
+  const root=document.createElement('section');root.className='pane';
+  root.innerHTML='<div class="ph"></div><div class="list"></div><div class="banner" style="display:none"></div><div class="typing"></div><div class="comp"><div class="pop"></div><input></div>';
+  const pe={root,ph:root.querySelector('.ph'),list:root.querySelector('.list'),banner:root.querySelector('.banner'),typing:root.querySelector('.typing'),input:root.querySelector('input'),pop:root.querySelector('.pop'),ac:null};
+  root.addEventListener('mousedown',()=>{if(L.focus!==cid){L.focus=cid;Object.entries(paneEls).forEach(([k,p])=>p.root.classList.toggle('focus',k===cid&&L.panes.length>1))}});
+  pe.input.addEventListener('input',()=>autocomplete(cid));
+  pe.input.addEventListener('keydown',e=>onKey(cid,e));
+  pe.input.addEventListener('blur',()=>setTimeout(()=>hidePop(cid),150));
+  paneEls[cid]=pe;return pe;
+}
+function renderPane(cid){
+  const pe=paneEls[cid],c=S.conts[cid];
+  setHTML(pe.ph,headerHTML(c));
+  const near=pe.list.scrollHeight-pe.list.scrollTop-pe.list.clientHeight<120;
+  if(setHTML(pe.list,c.messages.map(msgHTML).join('')||'<div class="sys">No messages yet. Set a goal with /goal, then /split it.</div>')&&near)pe.list.scrollTop=pe.list.scrollHeight;
+  pe.banner.style.display=c.archived?'block':'none';
+  if(c.archived)setHTML(pe.banner,`Archived. Merged into #general by ${esc(nameOf(c.mergedBy))}. Read-only.`);
+  pe.input.disabled=!!c.archived;
+  pe.input.placeholder=c.archived?'This thread is archived':`Message ${c.type==='thread'?'↳ ':'#'}${c.name} as ${nameOf(L.me)} · @ to ping, / for commands`;
+  const ty=(S.typing[cid]||[]).map(nameOf);
+  setHTML(pe.typing,ty.length?esc(ty.join(', '))+(ty.length>1?' are':' is')+' typing…':'');
+  pe.root.classList.toggle('focus',L.focus===cid&&L.panes.length>1);
+}
+function renderPanes(){
+  const host=$('#panes');
+  L.panes=L.panes.filter(cid=>S.conts[cid]);if(!L.panes.length)L.panes=['general'];
+  for(const cid of Object.keys(paneEls))if(!L.panes.includes(cid)){paneEls[cid].root.remove();delete paneEls[cid]}
+  L.panes.forEach((cid,i)=>{const p=paneEls[cid]||createPane(cid);if(host.children[i]!==p.root)host.insertBefore(p.root,host.children[i]||null);renderPane(cid)});
+}
+function renderSide(){
+  $('#wsSub').textContent=S.conts.general.desc;
+  setHTML($('#chanList'),`<div class="item ${L.panes.includes('general')?'on':''}" data-action="open" data-cid="general"><span class="nm"># general</span></div>`);
+  setHTML($('#threadList'),threads().map(t=>{const st=t.archived?'merged':t.status==='working'?'working…':t.status==='ready'?'ready to merge':'';
+    return `<div class="item ${t.archived?'arch':''} ${L.panes.includes(t.id)?'on':''}" data-action="open" data-cid="${t.id}"><span class="nm">↳ ${esc(t.name)}</span><span class="st ${t.status==='ready'&&!t.archived?'ready':''}">${st}</span>${t.archived?'':`<span class="beside" data-action="beside" data-cid="${t.id}" title="Open beside">⊞</span>`}</div>`}).join('')
+    ||'<div class="item" style="cursor:default"><span class="nm" style="font-size:12px">No threads yet. Use /thread or +</span></div>');
+  setHTML($('#memList'),S.memory.map(x=>`<div class="mem ${x.sup?'sup':''} ${x.kind==='Open question'?'q':''}" data-action="goto" data-cid="${x.tid}" data-msg="${x.msg}" title="From #${esc(x.threadName)}, approved by ${esc(nameOf(x.approver))}">${esc(x.text)}</div>`).join('')
+    ||'<div class="mem" style="border-color:var(--line);cursor:default">Nothing merged yet. Approved items from merge requests land here.</div>');
+}
+function renderMembers(){
+  const ppl=Object.values(S.people),ags=Object.values(S.agents);
+  let h=`<div class="sec">People · ${ppl.filter(p=>p.online).length} online</div>`;
+  ppl.forEach(p=>{h+=`<div class="mem-row" data-action="mention" data-h="${p.handle}" title="Click to @mention"><div class="av">${esc(p.ini)}<span class="dot ${p.online?'on':''}"></span></div><div><div>${esc(p.name)}${p.id===L.me?' <span class="tm">(you)</span>':''}</div><div class="meta">${p.online?'online':'offline'}</div></div></div>`});
+  h+=`<div class="sec">AI agents · ${ags.filter(a=>a.status!=='merged').length}</div>`;
+  ags.forEach(a=>{const ins=threads().filter(t=>t.agents.includes(a.id)&&!t.archived).map(t=>'↳'+t.name).join(', ');
+    h+=`<div class="mem-row ${a.status==='merged'?'gone':''}" data-action="mention" data-h="${a.handle}" title="Click to @mention"><div class="av ai">${esc(a.handle.slice(0,2))}</div><div style="min-width:0"><div>${esc(a.name)} <span class="pill ${a.status}">${a.status==='merged'?'merged into '+esc(S.agents[a.mergedInto].handle):a.status}</span></div><div class="meta">${esc(a.task)}${ins?' · '+esc(ins):''}</div></div></div>`});
+  setHTML($('#members'),h);
+}
+function renderTop(){
+  $('#title').textContent=L.panes.map(cid=>(S.conts[cid].type==='thread'?'↳ ':'# ')+S.conts[cid].name).join('   |   ');
+  const sel=$('#viewer');const opts=Object.values(S.people).map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')+'<option value="__new">Someone else…</option>';
+  if(sel._h!==opts){sel._h=opts;sel.innerHTML=opts}sel.value=L.me;
+  $('#spend').textContent=`Shared pool · ${(S.spend/1000).toFixed(1)}k tokens`;
+  const ai=$('#aiPill');ai.className='pill-ai'+(S.ai.on?' on':'');
+  ai.textContent=S.ai.on?(S.ai.error?'Claude error, using fallback':'Live Claude agents'):'Scripted agents';
+  ai.title=S.ai.on?(S.ai.error||('Model: '+S.ai.model)):'Set ANTHROPIC_API_KEY before starting the server for live Claude agents';
+}
+function render(){if(!S||!L.me)return;renderSide();renderPanes();renderMembers();renderTop()}
+
+/* ---------- panes and navigation ---------- */
+function openPane(cid,beside){
+  if(!S.conts[cid])return;
+  if(L.panes.includes(cid)){L.focus=cid;render();return}
+  if(beside){if(L.panes.length>=3)L.panes.shift();L.panes.push(cid)}
+  else{const i=L.panes.indexOf(L.focus);L.panes[i<0?0:i]=cid}
+  L.focus=cid;render();
+}
+function closePane(cid){if(L.panes.length<2)return;L.panes=L.panes.filter(x=>x!==cid);if(L.focus===cid)L.focus=L.panes[0];render()}
+function splitView(){
+  const act=threads().filter(t=>!t.archived).slice(-2).map(t=>t.id);
+  if(!act.length){toast('Create a thread first, then open split view.');return}
+  L.panes=act.length>=2?act:['general',act[0]];L.focus=L.panes[0];render();
+}
+function gotoMsg(cid,mid){
+  if(!S.conts[cid])return;
+  if(!L.panes.includes(cid))openPane(cid,L.panes.length<2);else L.focus=cid;
+  L.flash={id:mid,until:Date.now()+1600};render();
+  const el=paneEls[cid]&&paneEls[cid].list.querySelector(`[data-mid="${mid}"]`);
+  if(el)el.scrollIntoView({block:'center',behavior:'smooth'});
+  setTimeout(render,1700);
+}
+function insertText(cid,txt){const pe=paneEls[cid]||paneEls[L.panes[0]];if(!pe||pe.input.disabled)return;const v=pe.input.value;pe.input.value=v+(v&&!v.endsWith(' ')?' ':'')+txt;pe.input.focus()}
+
+/* ---------- composer autocomplete ---------- */
+function hidePop(cid){const pe=paneEls[cid];if(pe){pe.pop.style.display='none';pe.ac=null}}
+function autocomplete(cid){
+  const pe=paneEls[cid];const v=pe.input.value;const pos=pe.input.selectionStart;const before=v.slice(0,pos);let items=[],m,typed='';
+  if((m=before.match(/^\/([\w-]*)$/))){typed='/'+m[1];items=COMMANDS.filter(c=>c.c.slice(1).startsWith(m[1].toLowerCase())).map(c=>({ins:c.c+' ',label:`<span class="cmd">${c.c}</span> <span class="tm">${esc(c.a)}</span>`,d:c.d,from:0}))}
+  else if((m=before.match(/(^|\s)@(\w*)$/))){typed='@'+m[2];const q=m[2].toLowerCase(),from=pos-m[2].length-1;
+    const all=[...Object.values(S.people).map(p=>({h:p.handle,d:'person · '+(p.online?'online':'offline')})),...Object.values(S.agents).filter(a=>a.status!=='merged').map(a=>({h:a.handle,d:'AI agent · '+a.task}))];
+    items=all.filter(x=>x.h.toLowerCase().startsWith(q)).map(x=>({ins:'@'+x.h+' ',label:`<span class="men">@${esc(x.h)}</span>`,d:x.d,from}))}
+  else if((m=before.match(/^\/merge\s+(\w*)$/i))){typed=m[1];const q=m[1].toLowerCase();
+    items=threads().filter(t=>!t.archived&&t.name.toLowerCase().startsWith(q)).map(t=>({ins:t.name,label:'↳ '+esc(t.name),d:'thread · '+t.status,from:pos-m[1].length}))}
+  items=items.filter(x=>x.ins.trim().toLowerCase()!==typed.toLowerCase());
+  if(typed.toLowerCase()==='/merge')items=[];
+  if(!items.length){hidePop(cid);return}
+  pe.ac={items,sel:0,pos};
+  pe.pop.innerHTML=items.map((x,i)=>`<div class="${i===0?'sel':''}" data-i="${i}">${x.label}<small>${esc(x.d)}</small></div>`).join('');
+  pe.pop.style.display='block';
+  [...pe.pop.children].forEach(d=>d.addEventListener('mousedown',e=>{e.preventDefault();pickAC(cid,+d.dataset.i)}));
+}
+function pickAC(cid,i){
+  const pe=paneEls[cid];const x=pe.ac.items[i];const v=pe.input.value;
+  pe.input.value=v.slice(0,x.from)+x.ins+v.slice(pe.ac.pos);
+  const p=x.from+x.ins.length;pe.input.setSelectionRange(p,p);hidePop(cid);pe.input.focus();autocomplete(cid);
+}
+function onKey(cid,e){
+  const pe=paneEls[cid];const open=pe.ac&&pe.pop.style.display==='block';
+  if(open&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();pe.ac.sel=(pe.ac.sel+(e.key==='ArrowDown'?1:-1)+pe.ac.items.length)%pe.ac.items.length;[...pe.pop.children].forEach((d,i)=>d.classList.toggle('sel',i===pe.ac.sel));return}
+  if(open&&(e.key==='Tab'||e.key==='Enter')){e.preventDefault();pickAC(cid,pe.ac.sel);return}
+  if(e.key==='Escape'){hidePop(cid);return}
+  if(e.key==='Enter'){e.preventDefault();const v=pe.input.value;pe.input.value='';hidePop(cid);send(cid,v)}
+}
+
+/* ---------- new thread ---------- */
+function openNewThread(){
+  const ags=Object.values(S.agents).filter(a=>a.status!=='merged'&&a.id!=='planner');
+  $('#modalRoot').innerHTML=`<div class="overlay" data-action="closeModal-bg"><div class="modal" style="width:min(480px,94vw)" role="dialog" aria-label="New thread"><h3>New thread</h3><div class="sub">Group the agents and people who work on one topic. One thread can hold several agents.</div>
+    <input id="ntName" placeholder="Pitch" style="width:100%"><div class="err" id="ntErr"></div>
+    <h5>Agents</h5>${ags.length?ags.map(a=>`<label class="fnd"><input type="checkbox" data-ag="${a.id}"> ${esc(a.name)} <span class="tm">${esc(a.task)}</span></label>`).join(''):'<div class="sub">No agents yet. Use /split first.</div>'}
+    <h5>People</h5>${Object.values(S.people).map(p=>`<label class="fnd"><input type="checkbox" data-pp="${p.id}" ${p.id===L.me?'checked':''}> ${esc(p.name)}</label>`).join('')}
+    <div class="mf"><span></span><span><button class="ghost" data-action="closeModal">Cancel</button> <button class="pri" data-action="createThreadModal">Create thread</button></span></div></div></div>`;
+  $('#ntName').addEventListener('input',()=>$('#ntErr').textContent='');
+  $('#ntName').addEventListener('keydown',e=>{if(e.key==='Enter')submitNewThread()});
+  $('#ntName').focus();
+}
+async function submitNewThread(){
+  const n=$('#ntName').value.trim();if(!n){$('#ntErr').textContent='Enter a thread name first';return}
+  const agents=[...document.querySelectorAll('[data-ag]')].filter(x=>x.checked).map(x=>x.dataset.ag);
+  const people=[...document.querySelectorAll('[data-pp]')].filter(x=>x.checked).map(x=>x.dataset.pp);
+  $('#modalRoot').innerHTML='';
+  const res=await api('createThread',{name:n,agents,people:people.length?people:[L.me]});
+  if(res.tid)L.pendingOpen=res.tid;
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-action]');if(!el)return;
+  const a=el.dataset.action,d=el.dataset;
+  switch(a){
+    case 'joinAs':joinAs(d.n);break;
+    case 'joinNew':{const n=$('#joinName').value.trim();if(!n){$('#joinErr').textContent='Enter your name first.';return}joinAs(n);break}
+    case 'open':openPane(d.cid,false);break;
+    case 'beside':e.stopPropagation();openPane(d.cid,true);break;
+    case 'closePane':closePane(d.cid);break;
+    case 'confirmSplit':api('confirmSplit',{msg:d.msg});break;
+    case 'cancelSplit':api('cancelSplit',{msg:d.msg});break;
+    case 'acceptSuggest':api('acceptSuggest',{msg:d.msg});break;
+    case 'resolve':api('resolve',{msg:d.msg,i:+d.i});break;
+    case 'openMR':openMR(d.tid);break;
+    case 'closeMR':MR=null;renderMR();break;
+    case 'closeMR-bg':if(e.target===el){MR=null;renderMR()}break;
+    case 'closeModal':$('#modalRoot').innerHTML='';break;
+    case 'closeModal-bg':if(e.target===el)$('#modalRoot').innerHTML='';break;
+    case 'approveMR':approveMR();break;
+    case 'cfChoice':MR.conflicts[+d.i].choice=el.value;break;
+    case 'goto':if(MR){MR=null;renderMR()}gotoMsg(d.cid,d.msg);break;
+    case 'mention':insertText(L.focus,'@'+d.h+' ');break;
+    case 'newThread':openNewThread();break;
+    case 'createThreadModal':submitNewThread();break;
+    case 'splitView':splitView();break;
+    case 'help':send(L.focus,'/help');break;
+  }
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#modalRoot').innerHTML){MR=null;$('#modalRoot').innerHTML=''}});
+$('#joinName').addEventListener('keydown',e=>{if(e.key==='Enter')document.querySelector('[data-action=joinNew]').click()});
+$('#joinName').addEventListener('input',()=>$('#joinErr').textContent='');
+$('#viewer').addEventListener('change',e=>{if(e.target.value==='__new'){e.target.value=L.me;showJoin();return}L.me=e.target.value;store.set('synapsis.me',L.me);connect()});
+
+/* ---------- start ---------- */
+const saved=store.get('synapsis.me');
+if(saved){L.me=saved;connect();es.addEventListener('error',function once(){if(!S){es.close();showJoin()}es.removeEventListener('error',once)})}
+else showJoin();
+</script>
+</body>
+</html>

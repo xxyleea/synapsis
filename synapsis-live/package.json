@@ -1,0 +1,16 @@
+{
+  "name": "synapsis-live",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Synapsis working prototype: shared real-time chat where people and Claude agents split work and merge approved decisions.",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.8.0"
+  }
+}

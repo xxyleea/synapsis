@@ -1,0 +1,929 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synapsis Demo · Building Synapsis</title>
+<style>
+:root{--bg:#0c0c0a;--p1:#121210;--p2:#171714;--p3:#1f1f1b;--line:#2a2a25;--fg:#ecebe3;--mut:#8d8c80;--dim:#5f5e56;--lime:#d4ef3a;--limebg:rgba(212,239,58,.13);--men:#8cc8ff;--menbg:rgba(140,200,255,.14);--warn:#ffb454;--warnbg:rgba(255,180,84,.10);--ok:#7be0a0;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+button{font:inherit;color:var(--fg);background:var(--p3);border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer}
+button:hover{border-color:var(--mut)}
+button.pri{background:var(--lime);color:#111;border-color:var(--lime);font-weight:600}
+button.ghost{background:transparent}
+button.sm{padding:3px 9px;font-size:12px}
+input,select{font:inherit;color:var(--fg);background:var(--p3);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+input:focus,select:focus{outline:none;border-color:var(--mut)}
+#app{display:grid;grid-template-columns:56px 236px 1fr 236px;height:100vh}
+.rail{border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:12px 0;gap:10px}
+.logo img{width:100%;height:100%;object-fit:cover;display:block}
+.logo{overflow:hidden;width:36px;height:36px;border-radius:10px;background:var(--lime);color:#111;font-weight:700;display:flex;align-items:center;justify-content:center;font-family:Georgia,serif;font-size:20px}
+.side{background:var(--p1);border-right:1px solid var(--line);padding:12px 8px;overflow:auto}
+.ws{font-weight:600;padding:4px 8px 10px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.ws small{display:block;color:var(--mut);font-weight:400;font-size:12px}
+.sec{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);padding:12px 8px 4px}
+.sec button{padding:0 7px;font-size:14px;line-height:20px}
+.item{display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:6px;cursor:pointer;color:var(--mut)}
+.item:hover,.item.on{background:var(--p3);color:var(--fg)}
+.item .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .st{font-size:11px;color:var(--dim)}
+.item .st.ready{color:var(--lime)}
+.item.arch .nm{text-decoration:line-through;color:var(--dim)}
+.item .beside{opacity:0;padding:0 4px;font-size:13px;color:var(--mut)}
+.item:hover .beside{opacity:1}
+.mem{font-size:12px;color:#bdbcb1;padding:3px 8px;border-left:2px solid var(--lime);margin:5px 8px;cursor:pointer}
+.mem:hover{color:var(--fg)}
+.mem.sup{text-decoration:line-through;border-color:var(--dim);color:var(--dim)}
+.mem.q{border-color:var(--warn)}
+.main{display:flex;flex-direction:column;min-width:0;background:var(--p2)}
+.top{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--p1)}
+.top label,.top button,.top .spend{white-space:nowrap}
+.top .title{font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top label{font-size:12px;color:var(--mut);display:flex;align-items:center;gap:6px}
+.spend{font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:3px 10px;white-space:nowrap}
+.main{min-height:0;overflow:hidden}
+.panes{flex:1;display:flex;min-height:0}
+.pane{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;border-right:1px solid var(--line)}
+.pane:last-child{border-right:none}
+.pane.focus .ph{box-shadow:inset 0 -2px 0 var(--lime)}
+.ph{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);min-height:46px}
+.ph .t{font-weight:600;white-space:nowrap}
+.ph .d{color:var(--mut);font-size:12px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list{flex:1;overflow:auto;padding:12px 10px 4px}
+.msg{display:flex;gap:10px;padding:6px;border-radius:8px}
+.msg:hover{background:rgba(255,255,255,.025)}
+.msg.flash,.sys.flash{animation:fl 1.6s}
+@keyframes fl{0%,50%{background:var(--limebg)}100%{background:transparent}}
+.av{width:32px;height:32px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;background:var(--menbg);color:var(--men);position:relative}
+.av.ai{border-radius:9px;background:var(--limebg);color:var(--lime)}
+.mb{flex:1;min-width:0}
+.mh{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.mh b{font-weight:600}
+.badge{font-size:10px;padding:1px 5px;border-radius:4px;background:var(--limebg);color:var(--lime);font-weight:600}
+.tm{font-size:11px;color:var(--dim)}
+.tx{color:#d8d7cf;overflow-wrap:anywhere}
+.men{color:var(--men);background:var(--menbg);border-radius:4px;padding:0 3px}
+.cmd{color:var(--lime);background:var(--limebg);border-radius:4px;padding:1px 6px;font-family:Consolas,monospace;font-size:13px}
+.rq{font-size:12px;color:var(--mut);margin-bottom:2px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rq:hover{color:var(--fg)}
+.rq .arr{color:var(--dim);margin-right:4px}
+.sys{text-align:center;color:var(--mut);font-size:12px;padding:5px 0;border-radius:8px}
+.sys .line{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:3px 12px;background:var(--p1)}
+.card{border:1px solid var(--line);background:var(--p1);border-radius:10px;padding:10px 12px;margin-top:6px}
+.card.warn{border-color:var(--warn);background:var(--warnbg)}
+.card.merge{border-color:var(--lime)}
+.card h4{margin:0 0 6px;font-size:13px}
+.card ul,.card ol{margin:4px 0 6px;padding-left:18px}
+.card li{margin:4px 0}
+.card li.sup{text-decoration:line-through;color:var(--dim)}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.kind{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-right:6px;white-space:nowrap}
+.src{font-size:11px;color:var(--men);cursor:pointer}
+.src:hover{text-decoration:underline}
+.typing{height:20px;font-size:12px;color:var(--mut);padding:0 16px}
+.comp{position:relative;padding:0 14px 14px}
+.comp input{width:100%;padding:11px 12px}
+.comp input:disabled{opacity:.5}
+.pop{position:absolute;bottom:60px;left:14px;right:14px;background:var(--p1);border:1px solid var(--line);border-radius:8px;overflow:hidden;display:none;z-index:5;max-height:240px;overflow-y:auto}
+.pop div{padding:7px 10px;cursor:pointer;display:flex;gap:10px;align-items:center}
+.pop div.sel,.pop div:hover{background:var(--p3)}
+.pop small{color:var(--mut);margin-left:auto;font-size:12px}
+.banner{margin:0 14px 10px;padding:8px 10px;border-radius:8px;background:var(--p1);border:1px dashed var(--line);color:var(--mut);font-size:12px}
+.members{background:var(--p1);border-left:1px solid var(--line);padding:12px 8px;overflow:auto}
+.mem-row{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;cursor:pointer}
+.mem-row:hover{background:var(--p3)}
+.mem-row .av{width:28px;height:28px;font-size:11px}
+.dot{position:absolute;right:-2px;bottom:-2px;width:10px;height:10px;border-radius:50%;border:2px solid var(--p1);background:var(--dim)}
+.dot.on{background:var(--ok)}
+.mem-row .meta{font-size:11px;color:var(--dim)}
+.pill{font-size:10px;border-radius:999px;padding:0 6px;border:1px solid var(--line);color:var(--mut);white-space:nowrap}
+.pill.working{color:var(--lime);border-color:var(--lime)}
+.pill.paused{color:var(--warn);border-color:var(--warn)}
+.mem-row.gone{opacity:.5}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:20}
+.modal{width:min(740px,94vw);max-height:88vh;overflow:auto;background:var(--p1);border:1px solid var(--line);border-radius:14px;padding:20px 22px}
+.modal h3{margin:0;font-family:Georgia,serif;font-weight:400;font-size:26px}
+.modal .sub{color:var(--mut);font-size:13px;margin:4px 0 12px}
+.modal h5{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);margin:16px 0 6px}
+.fnd{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;cursor:pointer}
+.fnd input{margin-top:3px;accent-color:var(--lime)}
+.cf{border:1px solid var(--warn);background:var(--warnbg);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.cf .vs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.cf .vs div{background:var(--p1);border-radius:8px;padding:8px;font-size:13px}
+.cf label{display:block;font-size:13px;margin:4px 0;cursor:pointer}
+.cf input{accent-color:var(--lime)}
+.mf{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.err{color:#ff8a80;font-size:12px;min-height:16px;margin-top:4px}
+.guide{position:fixed;right:250px;bottom:16px;width:340px;max-height:72vh;overflow:auto;background:var(--p1);border:1px solid var(--lime);border-radius:12px;padding:12px 14px;z-index:10;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.guide.hidden{display:none}
+.guide h4{margin:0 0 4px;display:flex;justify-content:space-between;align-items:center}
+.guide p{margin:0 0 8px;color:var(--mut);font-size:12px}
+.step{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
+.step:last-child{border-bottom:none}
+.step .n{color:var(--lime);font-weight:600;width:18px;flex-shrink:0}
+.step .s{flex:1}
+.step code{color:var(--lime);font-size:12px;display:block;margin-top:2px}
+.step.done{opacity:.45}
+@media (max-width:1150px){#app{grid-template-columns:56px 210px 1fr}.members{display:none}.guide{right:16px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <nav class="rail"><div class="logo" title="Team Synapsis"><img src="data:image/jpeg;base64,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" alt="Team Synapsis"></div></nav>
+  <aside class="side">
+    <div class="ws">Team Synapsis<small>Nova Youth 2026 · HKU</small></div>
+    <div class="sec">Channels</div>
+    <div id="chanList"></div>
+    <div class="sec">Threads <button class="ghost" data-action="newThread" title="New thread" aria-label="New thread">+</button></div>
+    <div id="threadList"></div>
+    <div class="sec">Shared memory</div>
+    <div id="memList"></div>
+  </aside>
+  <main class="main">
+    <header class="top">
+      <span class="title" id="title"></span>
+      <label>Viewing as <select id="viewer"></select></label>
+      <button class="sm" data-action="splitView">Split view</button>
+      <span class="spend" id="spend" title="Placeholder: real billing is not in the MVP"></span>
+      <button class="sm" data-action="toggleGuide">Demo script</button>
+      <button class="sm" data-action="lang" id="langBtn" title="Switch language / 切換語言">中文</button>
+    </header>
+    <div class="panes" id="panes"></div>
+  </main>
+  <aside class="members" id="members"></aside>
+</div>
+<div id="modalRoot"></div>
+<div class="guide hidden" id="guide"></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const hm=()=>new Date().toTimeString().slice(0,5);
+let _id=0;const uid=p=>p+(++_id);
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+
+const S={
+  me:'jongree',
+  people:{
+    jongree:{id:'jongree',name:'Jongree',handle:'Jongree',ini:'JG',online:true},
+    lia:{id:'lia',name:'Lia',handle:'Lia',ini:'LI',online:true},
+    utku:{id:'utku',name:'Utku',handle:'Utku',ini:'UT',online:false}
+  },
+  agents:{planner:{id:'planner',name:'Coordinator',handle:'Coordinator',task:'coordination',status:'idle',instr:{}}},
+  conts:{general:{id:'general',type:'channel',name:'general',desc:'Goal: a working demo and a 5-minute pitch by 14:00',messages:[]}},
+  threadOrder:[],msgs:{},findings:{},memory:[],spend:18400,
+  panes:['general'],focus:'general',typing:{},flash:null,done:{}
+};
+const paneEls={};
+let MR=null;
+
+/* ---------- scripted agent content ---------- */
+const EXPANSION_FINDINGS=[
+    {kind:'Decision',text:'Pilot one additional market (Singapore): $30k.'},
+    {kind:'Recommendation',text:'Spend $35k of the $50k budget on expansion.',tag:'budget'},
+    {kind:'Open question',text:'Do we need local partners to handle payments?'}];
+const SCRIPTS={
+  demo:[
+    {kind:'Decision',text:'Build a scripted demo first; connect real AI only if time allows.'},
+    {kind:'Recommendation',text:'Spend 3 minutes of the 5-minute pitch on the live demo.',tag:'pitch time'},
+    {kind:'Open question',text:'Show split view first, or the merge request first?'}],
+  deck:[
+    {kind:'Decision',text:'Main pitch is 12 slides; extra detail goes in a Q&A appendix.'},
+    {kind:'Recommendation',text:'Spend 3 minutes of the 5-minute pitch on slides.',tag:'pitch time'},
+    {kind:'Open question',text:'Who presents which slides?'}],
+  research:[
+    {kind:'Risk',text:'Demo (3 min) plus slides (3 min) is 6 minutes against a 5-minute limit.'},
+    {kind:'Recommendation',text:'Split the 5 minutes: 2 minutes of demo, 3 minutes of slides.'},
+    {kind:'Recommendation',text:"Lead with the merge request: Slack and Cursor don't review non-code AI work."}],
+  expansion:EXPANSION_FINDINGS,
+  pricing:[
+    {kind:'Decision',text:'Run a targeted pricing experiment: $15k.'},
+    {kind:'Recommendation',text:'Spend $25k of the $50k budget on a discount campaign.',tag:'budget'},
+    {kind:'Open question',text:'Should student teams get the Team plan for free?'}],
+  review:[
+    {kind:'Risk',text:'Expansion ($35k) and pricing ($25k) proposals total $60k against the $50k cap.'},
+    {kind:'Recommendation',text:'Keep at least $5k unallocated as a buffer.'}],
+  retention:[
+    {kind:'Recommendation',text:'Launch a loyalty program for teams active for 3+ months.'},
+    {kind:'Recommendation',text:'Send a weekly digest of merged decisions to inactive teams.'}],
+  backend:[
+    {kind:'Decision',text:'Store ride data in Postgres.'},
+    {kind:'Recommendation',text:'Expose /rides and /match endpoints first.'}],
+  ui:[
+    {kind:'Decision',text:'Map-first home screen.'},
+    {kind:'Recommendation',text:'Skip login for the demo build.'}],
+  tests:[
+    {kind:'Recommendation',text:'End-to-end test for the split and merge flow.'}],
+  marketing:[
+    {kind:'Recommendation',text:'Run a campus ambassador program in 3 universities.'},
+    {kind:'Recommendation',text:"Allocate 20% of next quarter's budget to campus events.",tag:'budget'}]
+};
+function scriptFor(task){
+  const k=Object.keys(SCRIPTS).find(k=>task.toLowerCase().includes(k));
+  if(k)return SCRIPTS[k].map(f=>Object.assign({},f));
+  return[{kind:'Recommendation',text:`First draft of the ${task} plan is ready for review.`},{kind:'Open question',text:`What does success look like for ${task}?`}];
+}
+const TOPICS=[
+  {tag:'deck style',opts:[['neon green',/neon|green|lime|霓虹|綠/i],['monochrome',/monochrome|black and white|grey|gray|黑白|單色|灰/i]]},
+  {tag:'pricing style',opts:[['aggressive discounts',/aggressive|discount/i],['premium pricing',/premium|keep prices/i]]},
+  {tag:'database',opts:[['Postgres',/postgres/i],['SQLite',/sqlite/i],['Firebase',/firebase/i]]},
+  {tag:'login',opts:[['skip login',/skip login|no login/i],['keep login',/keep login|add login/i]]},
+  {tag:'first market',opts:[['Singapore',/singapore/i],['Taipei',/taipei/i],['Hong Kong only',/hong kong only|stay in hong kong/i]]}
+];
+function topics(text){const out=[];for(const T of TOPICS)for(const[v,re]of T.opts)if(re.test(text)){out.push({tag:T.tag,value:v});break}return out}
+const COMMANDS=[
+  {c:'/split',a:'task, task, task',d:'Coordinator splits the goal into parallel agents'},
+  {c:'/thread',a:'Name @Agent @Agent',d:'Create a thread and add agents'},
+  {c:'/merge',a:'ThreadName',d:'Open an AI merge request for a thread'},
+  {c:'/merge',a:'@Agent @Agent',d:'Merge agents into one'},
+  {c:'/summary',a:'',d:'Coordinator posts a catch-up summary'},
+  {c:'/help',a:'',d:'Show all commands'}
+];
+
+/* ---------- helpers ---------- */
+function nameOf(id){return S.people[id]?S.people[id].name:S.agents[id]?S.agents[id].name:'Synapsis'}
+function byHandle(h){h=h.toLowerCase();for(const p of Object.values(S.people))if(p.handle.toLowerCase()===h)return{kind:'person',o:p};for(const a of Object.values(S.agents))if(a.handle.toLowerCase()===h)return{kind:'agent',o:a};return null}
+function mentions(text){const out=[];const re=/@(\w+)/g;let m;while((m=re.exec(text))){const r=byHandle(m[1]);if(r&&!out.find(x=>x.o.id===r.o.id))out.push(r)}return out}
+function threads(){return S.threadOrder.map(id=>S.conts[id])}
+function findThread(q){q=(q||'').trim().toLowerCase().replace(/^#/,'');if(!q)return null;return threads().find(t=>t.name.toLowerCase()===q)||threads().find(t=>t.name.toLowerCase().startsWith(q))||null}
+function fmt(t){let h=esc(t);h=h.replace(/^(\/[\w-]+)/,'<span class="cmd">$1</span>');h=h.replace(/@(\w+)/g,(m0,h1)=>byHandle(h1)?`<span class="men">@${h1}</span>`:m0);return h}
+function src(cid,msg,label){return `<span class="src" data-action="goto" data-cid="${cid}" data-msg="${msg}">${esc(label)}</span>`}
+
+function post(cid,m){m.id=m.id||uid('m');m.cid=cid;m.time=hm();S.msgs[m.id]=m;S.conts[cid].messages.push(m);if(m.atype==='agent')S.spend+=600+Math.floor(Math.random()*1400);render();return m}
+function sys(cid,text,extra){return post(cid,Object.assign({atype:'system',text},extra||{}))}
+function agentSay(aid,cid,text,opts,delay){
+  const t=S.typing[cid]=S.typing[cid]||new Set();t.add(aid);render();
+  return new Promise(res=>setTimeout(()=>{t.delete(aid);res(post(cid,Object.assign({atype:'agent',author:aid,text},opts||{})))},delay||900));
+}
+function addFinding(t,aid,msgId,f){
+  if(f.tag)t.findings=t.findings.filter(id=>{const g=S.findings[id];return !(g.tag===f.tag&&!g.merged&&g.agent===aid)});
+  const id=uid('f');S.findings[id]=Object.assign({id,tid:t.id,agent:aid,msg:msgId,merged:false},f);t.findings.push(id);render();return id;
+}
+
+/* ---------- sending ---------- */
+function send(cid,raw){
+  const text=raw.trim();if(!text)return;
+  const c=S.conts[cid];if(c.archived)return;
+  const m=post(cid,{atype:'person',author:S.me,text});
+  if(text.startsWith('/'))return runCommand(cid,m,text);
+  const ho=text.match(/@(\w+)\s+(?:take over|接手)\s*(?:the\s+)?#?([\w-]+)/i);
+  if(ho){const p=byHandle(ho[1]);const t=findThread(ho[2]);if(p&&p.kind==='person'&&t)handoff(t,p.o,m)}
+  for(const r of mentions(text))if(r.kind==='agent')agentRespond(r.o,m,cid);
+}
+function runCommand(cid,m,text){
+  const cmd=text.split(/\s+/)[0].toLowerCase();const arg=text.slice(cmd.length).trim();
+  if(cmd==='/split')return cmdSplit(cid,m,arg);
+  if(cmd==='/thread')return cmdThread(cid,m,arg);
+  if(cmd==='/merge')return cmdMerge(cid,m,arg);
+  if(cmd==='/summary')return postSummary(cid,m,null);
+  if(cmd==='/help')return sys(cid,'Commands',{card:{type:'help'},visibleTo:S.me});
+  sys(cid,`Unknown command ${cmd}. Type /help to see commands.`,{visibleTo:S.me});
+}
+
+/* ---------- agents ---------- */
+function agentRespond(a,m,cid){
+  if(a.status==='merged'){const to=S.agents[a.mergedInto];sys(cid,`${a.name} was merged into ${to.name}. ${to.name} will answer.`);return agentRespond(to,m,cid)}
+  if(a.status==='paused'){agentSay(a.id,cid,"I'm paused until the conflict above is resolved.",{replyTo:m.id},500);return}
+  const tps=topics(m.text);
+  for(const tp of tps){const prev=a.instr[tp.tag];
+    if(prev&&prev.value!==tp.value&&prev.by!==m.author){
+      a.status='paused';render();
+      agentSay(a.id,cid,`I've stopped. I got two different instructions about ${tp.tag}. Which one should I follow?`,{replyTo:m.id,card:{type:'conflict',agent:a.id,tag:tp.tag,opts:[{value:prev.value,by:prev.by,msg:prev.msg},{value:tp.value,by:m.author,msg:m.id}],state:'open'}},800);
+      return;
+    }
+  }
+  tps.forEach(tp=>a.instr[tp.tag]={value:tp.value,by:m.author,msg:m.id});
+  if(a.id==='planner')return plannerRespond(m,cid);
+  const t=S.conts[cid].type==='thread'?S.conts[cid]:null;
+  const clean=m.text.replace(/@\w+/g,'').trim();
+  if(tps.length){
+    agentSay(a.id,cid,`Got it. Updated my ${a.task} draft: ${tps.map(tp=>tp.tag+' = '+tp.value).join(', ')}.`,{replyTo:m.id},1000)
+      .then(r=>{if(t)tps.forEach(tp=>addFinding(t,a.id,r.id,{kind:'Decision',text:`${cap(tp.tag)}: ${tp.value} (asked by ${nameOf(m.author)})`,tag:tp.tag}))});
+  }else if(/status|progress|update|how.*going|進度|狀態/i.test(clean)){
+    const fs=Object.values(S.findings).filter(f=>f.agent===a.id);
+    agentSay(a.id,cid,fs.length?`I have ${fs.length} findings for ${a.task} so far. Latest: "${fs[fs.length-1].text}"`:"I haven't started a branch yet. Add me to a thread and I'll start.",{replyTo:m.id},900);
+  }else{
+    agentSay(a.id,cid,`On it. I'll fold that into the ${a.task} draft.`,{replyTo:m.id},1000)
+      .then(r=>{if(t&&clean)addFinding(t,a.id,r.id,{kind:'Note',text:`${nameOf(m.author)}: "${clean}"`})});
+  }
+}
+function plannerRespond(m,cid){
+  const mem=S.memory.filter(x=>!x.sup);
+  if(mem.length&&/plan|next|quarter|what|summar|decid|status|計劃|計畫|下一步|總結|決定|甚麼|什麼/i.test(m.text)){
+    agentSay('planner',cid,"Here's the plan, built only from what the team approved in merge requests:",{replyTo:m.id,card:{type:'plan',ids:mem.map(x=>x.id)}},1300);
+  }else if(/plan|next|quarter|what|計劃|計畫|下一步|甚麼|什麼/i.test(m.text)){
+    agentSay('planner',cid,"Nothing has been merged yet, so I have no approved decisions to plan from. Split the goal with /split, then merge the branches you approve.",{replyTo:m.id},1000);
+  }else{
+    agentSay('planner',cid,'I can split this goal into parallel branches. Try /split demo, deck, research.',{replyTo:m.id},900);
+  }
+}
+function postSummary(cid,m,forId){
+  const ts=threads(),merged=ts.filter(t=>t.archived),active=ts.filter(t=>!t.archived);
+  const mem=S.memory.filter(x=>!x.sup),paused=Object.values(S.agents).filter(a=>a.status==='paused');
+  const lines=[`${ts.length} thread(s): ${active.length} active${active.length?' ('+active.map(t=>'#'+t.name).join(', ')+')':''}, ${merged.length} merged.`,
+    `${mem.length} approved item(s) in shared memory${mem.length?': '+mem.slice(-3).map(x=>`"${x.text}"`).join('; '):''}.`,
+    `${Object.values(S.agents).filter(a=>a.status!=='merged').length} AI agents on the team.`];
+  if(paused.length)lines.push(`Waiting on a person: ${paused.map(a=>a.name).join(', ')} paused on a conflict.`);
+  agentSay('planner',cid,forId?`Welcome, ${nameOf(forId)}. Here's what you missed:`:"Here's where things stand:",{replyTo:m?m.id:null,visibleTo:forId||null,card:{type:'summary',lines}},forId?700:1000);
+}
+
+/* ---------- split / threads ---------- */
+function cmdSplit(cid,m,arg){
+  let tasks=arg.split(/[,;]|\band\b/).map(s=>s.trim().toLowerCase()).filter(Boolean);
+  if(!tasks.length)tasks=['demo','deck','research'];
+  tasks=tasks.slice(0,5);
+  agentSay('planner',cid,`Here's how I'd split this. Confirm to add ${tasks.length} agents to the team.`,{replyTo:m.id,card:{type:'split',tasks,state:'pending'}},1100);
+}
+function makeAgent(task){
+  const h=cap(task.split(/\s+/)[0].replace(/[^\w]/g,''))||'Agent';let hh=h,n=2;while(byHandle(hh))hh=h+(n++);
+  const id=uid('a');S.agents[id]={id,name:hh+' Agent',handle:hh,task,status:'idle',instr:{}};return id;
+}
+function confirmSplit(msg){
+  const c=msg.card;if(c.state!=='pending')return;c.state='confirmed';
+  const ids=c.tasks.map(makeAgent);
+  sys(msg.cid,`${nameOf(S.me)} confirmed the split. ${ids.map(nameOf).join(', ')} joined the team.`);
+  const TN={demo:'Prototype',deck:'Pitch'};const tn=i=>TN[S.agents[i].handle.toLowerCase()]||S.agents[i].handle;
+  const groups=ids.length>=3?[{name:tn(ids[0]),agents:[ids[0]]},{name:tn(ids[1]),agents:ids.slice(1)}]:ids.map(i=>({name:tn(i),agents:[i]}));
+  agentSay('planner',msg.cid,'Suggested threads. You decide which agents work together. You can also make your own with /thread or the + button.',{card:{type:'suggest',groups,state:'pending'}},1000);
+}
+function acceptSuggest(msg){const c=msg.card;if(c.state!=='pending')return;c.state='created';c.groups.forEach(g=>createThread(g.name,g.agents,[S.me],msg.cid))}
+function cmdThread(cid,m,arg){
+  const name=arg.split('@')[0].trim().replace(/^#/,'').replace(/\s+/g,'-');
+  if(!name)return sys(cid,'Give the thread a name, for example /thread Pitch @Deck @Research',{visibleTo:S.me});
+  const ms=mentions(arg);
+  const ag=ms.filter(x=>x.kind==='agent'&&x.o.status!=='merged'&&x.o.id!=='planner').map(x=>x.o.id);
+  const pp=ms.filter(x=>x.kind==='person').map(x=>x.o.id);if(!pp.includes(S.me))pp.unshift(S.me);
+  const t=createThread(name,ag,pp,cid);openPane(t.id,true);
+}
+function createThread(name,agentIds,peopleIds,fromCid){
+  let nm=name,n=2;while(threads().some(t=>t.name.toLowerCase()===nm.toLowerCase()))nm=name+(n++);
+  const id=uid('t');
+  const t={id,type:'thread',name:nm,agents:agentIds.slice(),people:peopleIds.slice(),owner:S.me,status:agentIds.length?'working':'open',messages:[],findings:[],archived:false};
+  S.conts[id]=t;S.threadOrder.push(id);
+  sys(fromCid||'general',`${nameOf(S.me)} created thread #${nm}${agentIds.length?' with '+agentIds.map(nameOf).join(', '):''}`,{card:{type:'openThread',tid:id}});
+  sys(id,`Thread created by ${nameOf(S.me)}. ${agentIds.length?'Agents: '+agentIds.map(nameOf).join(', ')+'.':'No agents yet.'}`);
+  agentIds.forEach((aid,i)=>runBranch(t,aid,i));
+  render();return t;
+}
+function runBranch(t,aid,i){
+  const a=S.agents[aid];
+  setTimeout(()=>{a.status='working';agentSay(aid,t.id,`Starting on ${a.task}. I'll post findings here.`,{},600)},400+i*500);
+  setTimeout(()=>{
+    agentSay(aid,t.id,`First pass on ${a.task} is done. Here's what I found:`,{card:{type:'result',findings:[]}},900).then(r=>{
+      scriptFor(a.task).forEach(f=>r.card.findings.push(addFinding(t,aid,r.id,f)));
+      if(a.status==='working')a.status='idle';
+      if(!t.archived&&t.agents.every(x=>S.agents[x].status!=='working')){t.status='ready';r.card.ready=true}
+      render();
+    });
+  },2400+i*1600);
+}
+function handoff(t,person,m){
+  const prev=t.owner;t.owner=person.id;if(!t.people.includes(person.id))t.people.push(person.id);
+  const recent=t.messages.filter(x=>x.atype!=='system').length;
+  sys(m.cid,`Handoff: #${t.name} is now owned by ${person.name} (was ${nameOf(prev)})`,{card:{type:'handoff',tid:t.id,count:Math.min(recent,10),fcount:t.findings.length}});
+  if(m.cid!==t.id)sys(t.id,`${nameOf(S.me)} handed this thread to ${person.name}. Context attached.`);
+}
+
+/* ---------- merge ---------- */
+function cmdMerge(cid,m,arg){
+  const ms=mentions(arg).filter(x=>x.kind==='agent');
+  if(ms.length>=2)return mergeAgents(cid,ms.map(x=>x.o));
+  const t=arg?findThread(arg):(S.conts[cid].type==='thread'?S.conts[cid]:null);
+  if(!t)return sys(cid,arg?`No thread called "${arg}". Try /merge ${threads()[0]?threads()[0].name:'Prototype'}`:'Name a thread to merge, for example /merge Prototype',{visibleTo:S.me});
+  if(t.archived)return sys(cid,`#${t.name} was already merged.`,{visibleTo:S.me});
+  openMR(t.id);
+}
+function mergeAgents(cid,list){
+  const target=list[0];const others=list.slice(1).filter(o=>o.id!==target.id&&o.id!=='planner'&&o.status!=='merged');
+  if(!others.length||target.status==='merged')return sys(cid,'Pick two different active agents, for example /merge @Deck @Research',{visibleTo:S.me});
+  others.forEach(o=>{
+    const f=Object.values(S.findings).filter(x=>x.agent===o.id).length,i=Object.keys(o.instr).length;let th=0;
+    threads().forEach(t=>{if(t.agents.includes(o.id)){th++;t.agents=t.agents.filter(x=>x!==o.id);if(!t.agents.includes(target.id))t.agents.push(target.id)}});
+    Object.entries(o.instr).forEach(([k,v])=>{if(!target.instr[k])target.instr[k]=v});
+    if(o.status==='paused'&&target.status!=='paused')target.status='idle';
+    o.status='merged';o.mergedInto=target.id;target.task+=' and '+o.task;
+    sys(cid,`${o.name} merged into ${target.name}`,{card:{type:'agentMerge',f,i,th}});
+  });
+  agentSay(target.id,cid,`I now cover ${target.task}, with the full context from ${others.map(o=>o.name).join(', ')}.`,{},900);
+}
+function openMR(tid){
+  const t=S.conts[tid];
+  const fs=t.findings.map(id=>S.findings[id]).filter(f=>!f.merged);
+  const conflicts=[];
+  fs.forEach(f=>{if(!f.tag)return;const mm=S.memory.find(x=>!x.sup&&x.tag===f.tag&&x.text!==f.text);if(mm)conflicts.push({f,other:mm,choice:'open'})});
+  MR={tid,fs,conflicts};renderMR();
+}
+function renderMR(){
+  if(!MR){$('#modalRoot').innerHTML='';return}
+  const t=S.conts[MR.tid];const cset=new Set(MR.conflicts.map(c=>c.f.id));
+  const normal=MR.fs.filter(f=>!cset.has(f.id));
+  let h=`<div class="overlay" data-action="closeMR-bg"><div class="modal" role="dialog" aria-label="AI merge request">
+    <h3>AI merge request</h3>
+    <div class="sub">#${esc(t.name)} → #general · owner ${esc(nameOf(t.owner))} · agents: ${esc(t.agents.map(nameOf).join(', ')||'none')} · people: ${esc(t.people.map(nameOf).join(', '))}</div>`;
+  if(t.status==='working')h+=`<div class="cf" style="margin-bottom:8px">Agents in this branch are still working, so the list below may be incomplete. You can merge now or wait.</div>`;
+  if(MR.conflicts.length){
+    h+=`<h5>Conflicts to resolve (${MR.conflicts.length})</h5>`;
+    MR.conflicts.forEach((c,i)=>{
+      h+=`<div class="cf"><b>${esc(cap(c.f.tag))} conflict</b> <span class="tm">Both can't be true. Pick one before merging.</span>
+        <div class="vs"><div><span class="kind">This branch</span><br>${esc(c.f.text)}<br>${src(c.f.tid,c.f.msg,nameOf(c.f.agent)+' in #'+t.name)}</div>
+        <div><span class="kind">Already merged</span><br>${esc(c.other.text)}<br>${src(c.other.tid,c.other.msg,'#'+c.other.threadName+' · approved by '+nameOf(c.other.approver))}</div></div>
+        ${[['this','Keep this branch (replaces the merged one)'],['existing','Keep what is already merged'],['neither','Reject both'],['open','Keep both as an open question for the team']].map(([v,l])=>`<label><input type="radio" name="cf${i}" value="${v}" data-action="cfChoice" data-i="${i}" ${c.choice===v?'checked':''}> ${l}</label>`).join('')}</div>`;
+    });
+  }
+  h+=`<h5>What this branch produced (${normal.length}) · pick what to merge</h5>`;
+  if(!normal.length)h+=`<div class="sub">No other findings.</div>`;
+  normal.forEach(f=>{h+=`<label class="fnd"><input type="checkbox" onchange="var e=document.getElementById('mrErr');if(e)e.textContent=''" data-fid="${f.id}" ${f.kind==='Note'?'':'checked'}><div><span class="kind">${esc(f.kind)}</span>${esc(f.text)}<br>${src(f.tid,f.msg,'Source: '+nameOf(f.agent)+' · '+S.msgs[f.msg].time+' · #'+t.name)}</div></label>`});
+  h+=`<div class="mf"><span class="sub" style="margin:0">Approving as <b>${esc(nameOf(S.me))}</b>. Anything you leave unticked stays in the archived branch.</span>
+    <span class="err" id="mrErr" style="flex:1;text-align:right"></span><span style="white-space:nowrap"><button class="ghost" data-action="closeMR">Cancel</button> <button class="pri" data-action="approveMR">Merge selected</button></span></div></div></div>`;
+  $('#modalRoot').innerHTML=h;
+}
+function toMemory(f,t){f.merged=true;const x={id:uid('k'),text:f.text,kind:f.kind,tag:f.tag,tid:t.id,threadName:t.name,msg:f.msg,agent:f.agent,approver:S.me,sup:false};S.memory.push(x);return x}
+function approveMR(){
+  if(!MR)return;
+  const t=S.conts[MR.tid];const added=[];
+  const picked=[...document.querySelectorAll('#modalRoot input[data-fid]')].filter(x=>x.checked);
+  if(!picked.length&&!MR.conflicts.some(c=>c.choice!=='existing')){const e=$('#mrErr');if(e)e.textContent='Select at least one item to merge, or press Cancel.';return}
+  picked.forEach(x=>added.push(toMemory(S.findings[x.dataset.fid],t)));
+  MR.conflicts.forEach(c=>{
+    if(c.choice==='this'){c.other.sup=true;added.push(toMemory(c.f,t))}
+    else if(c.choice==='neither'){c.other.sup=true}
+    else if(c.choice==='open'){c.other.sup=true;const q=toMemory(c.f,t);q.kind='Open question';q.tag=null;q.text=`${cap(c.f.tag)} needs a decision: "${c.f.text}" vs "${c.other.text}"`;added.push(q)}
+  });
+  const left=t.findings.filter(id=>!S.findings[id].merged).length;
+  t.archived=true;t.status='merged';t.mergedBy=S.me;
+  sys(t.id,`Merged into #general by ${nameOf(S.me)}. This thread is archived and read-only.`);
+  post('general',{atype:'system',text:`${nameOf(S.me)} merged #${t.name} into #general`,card:{type:'mergeResult',tid:t.id,items:added.map(x=>x.id),left}});
+  MR=null;renderMR();render();
+}
+
+/* ---------- conflicts ---------- */
+function resolveConflict(msg,i){
+  const c=msg.card;if(c.state!=='open')return;const o=c.opts[i];
+  c.state='resolved';c.chosen=i;c.by=S.me;
+  const a=S.agents[c.agent];const ag=a.status==='merged'?S.agents[a.mergedInto]:a;
+  ag.instr[c.tag]={value:o.value,by:S.me,msg:msg.id};ag.status='idle';
+  const t=S.conts[msg.cid].type==='thread'?S.conts[msg.cid]:null;
+  agentSay(ag.id,msg.cid,`Thanks, ${nameOf(S.me)}. Going with ${o.value}. Resuming work.`,{replyTo:msg.id},700)
+    .then(r=>{if(t)addFinding(t,ag.id,r.id,{kind:'Decision',text:`${cap(c.tag)}: ${o.value} (chosen by ${nameOf(c.by)} after a conflict)`,tag:c.tag})});
+  render();
+}
+
+/* ---------- rendering ---------- */
+function setHTML(el,h){if(el._h===h)return false;el._h=h;el.innerHTML=h;return true}
+function cardHTML(m){
+  const c=m.card;
+  switch(c.type){
+    case 'split':return `<div class="card"><h4>Proposed split · ${c.tasks.length} parallel agents</h4><ul>${c.tasks.map(t=>`<li><b>${esc(cap(t.split(/\s+/)[0]))} Agent</b> · ${esc(t)}</li>`).join('')}</ul>${c.state==='pending'?`<div class="row"><button class="pri sm" data-action="confirmSplit" data-msg="${m.id}">Confirm split</button><button class="sm ghost" data-action="cancelSplit" data-msg="${m.id}">Cancel</button></div>`:`<span class="tm">${c.state==='confirmed'?'Confirmed':'Cancelled'}</span>`}</div>`;
+    case 'suggest':return `<div class="card"><h4>Suggested threads</h4><ul>${c.groups.map(g=>`<li><b>#${esc(g.name)}</b> · ${esc(g.agents.map(nameOf).join(', '))}</li>`).join('')}</ul>${c.state==='pending'?`<div class="row"><button class="pri sm" data-action="acceptSuggest" data-msg="${m.id}">Create these threads</button><button class="sm ghost" data-action="newThread">Make my own</button></div>`:'<span class="tm">Created</span>'}</div>`;
+    case 'conflict':return `<div class="card warn"><h4>Conflict: ${esc(c.tag)}</h4><ul>${c.opts.map(o=>`<li><b>${esc(o.value)}</b> · asked by ${esc(nameOf(o.by))} ${src(S.msgs[o.msg].cid,o.msg,'view message')}</li>`).join('')}</ul>${c.state==='open'?`<div class="row">${c.opts.map((o,i)=>`<button class="sm" data-action="resolve" data-msg="${m.id}" data-i="${i}">Use ${esc(o.value)}</button>`).join('')}</div>`:`<span class="tm">Resolved: ${esc(c.opts[c.chosen].value)} · chosen by ${esc(nameOf(c.by))}</span>`}</div>`;
+    case 'result':return `<div class="card"><ul>${c.findings.map(id=>{const f=S.findings[id];return `<li><span class="kind">${esc(f.kind)}</span>${esc(f.text)}</li>`}).join('')}</ul>${c.ready&&!S.conts[m.cid].archived?`<div class="row"><button class="pri sm" data-action="openMR" data-tid="${m.cid}">Review merge request</button></div>`:''}</div>`;
+    case 'mergeResult':return `<div class="card merge"><h4>Merged into shared memory · ${c.items.length} item(s)</h4><ul>${c.items.map(id=>{const x=S.memory.find(y=>y.id===id);return `<li class="${x.sup?'sup':''}"><span class="kind">${esc(x.kind)}</span>${esc(x.text)}<br>${src(x.tid,x.msg,'from #'+x.threadName+' · '+nameOf(x.agent)+' · approved by '+nameOf(x.approver))}</li>`}).join('')}</ul><span class="tm">${c.left} item(s) left in the archived branch.</span> <button class="sm ghost" data-action="open" data-cid="${c.tid}">View archived thread</button></div>`;
+    case 'plan':{const mem=S.memory.filter(x=>c.ids?c.ids.includes(x.id):!x.sup),dec=mem.filter(x=>x.kind!=='Open question'),q=mem.filter(x=>x.kind==='Open question');
+      return `<div class="card merge"><h4>Plan from merged decisions</h4><ol>${dec.map(x=>`<li>${esc(x.text)}<br>${src(x.tid,x.msg,'#'+x.threadName+' · approved by '+nameOf(x.approver))}</li>`).join('')}</ol>${q.length?`<h4>Still open</h4><ul>${q.map(x=>`<li>${esc(x.text)}</li>`).join('')}</ul>`:''}<span class="tm">New branches will start with this context.</span></div>`}
+    case 'summary':return `<div class="card"><ul>${c.lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ul></div>`;
+    case 'help':return `<div class="card"><ul>${COMMANDS.map(x=>`<li><span class="cmd">${x.c}</span> <span class="tm">${esc(x.a)}</span> · ${esc(x.d)}</li>`).join('')}<li><span class="men">@Name</span> · ping a person or agent. Agents only answer when pinged.</li><li><span class="men">@Lia</span> take over Pitch · hand a thread to someone</li></ul></div>`;
+    case 'openThread':return `<div class="row"><button class="sm" data-action="open" data-cid="${c.tid}">Open #${esc(S.conts[c.tid].name)}</button><button class="sm ghost" data-action="beside" data-cid="${c.tid}">Open beside</button></div>`;
+    case 'handoff':return `<div class="card"><span class="tm">Context attached: ${c.count} recent message(s), ${c.fcount} finding(s).</span> <button class="sm ghost" data-action="open" data-cid="${c.tid}">Open thread</button></div>`;
+    case 'agentMerge':return `<div class="card"><span class="tm">Carried over: ${c.f} finding(s), ${c.i} instruction(s), ${c.th} thread(s).</span></div>`;
+  }
+  return '';
+}
+function msgHTML(m){
+  if(m.visibleTo&&m.visibleTo!==S.me)return'';
+  const priv=m.visibleTo?'<span class="tm"> · only visible to you</span>':'';
+  const fl=S.flash&&S.flash.id===m.id&&Date.now()<S.flash.until?' flash':'';
+  if(m.atype==='system'&&!m.card)return `<div class="sys${fl}" data-mid="${m.id}"><span class="line">${fmt(m.text)}</span>${priv}</div>`;
+  let av,nm,badge='';
+  if(m.atype==='person'){const p=S.people[m.author];av=`<div class="av">${p.ini}</div>`;nm=p.name}
+  else if(m.atype==='agent'){const a=S.agents[m.author];av=`<div class="av ai">${esc(a.handle[0])}</div>`;nm=a.name;badge='<span class="badge">AI</span>'}
+  else{av='<div class="av ai">S</div>';nm='Synapsis';badge='<span class="badge">SYSTEM</span>'}
+  let rq='';
+  if(m.replyTo&&S.msgs[m.replyTo]){const r=S.msgs[m.replyTo];rq=`<div class="rq" data-action="goto" data-cid="${r.cid}" data-msg="${r.id}"><span class="arr">↱</span>replying to <b>${esc(nameOf(r.author))}</b>: ${esc(r.text.slice(0,90))}</div>`}
+  return `<div class="msg${fl}" data-mid="${m.id}">${av}<div class="mb">${rq}<div class="mh"><b>${esc(nm)}</b>${badge}<span class="tm">${m.time}</span>${priv}</div><div class="tx">${fmt(m.text)}</div>${m.card?cardHTML(m):''}</div></div>`;
+}
+function headerHTML(c){
+  const close=S.panes.length>1?`<button class="sm ghost" data-action="closePane" data-cid="${c.id}" aria-label="Close pane">✕</button>`:'';
+  if(c.type==='channel')return `<span class="t"># ${esc(c.name)}</span><span class="d">${esc(c.desc)}</span>${close}`;
+  const d=`owner ${nameOf(c.owner)} · agents: ${c.agents.map(nameOf).join(', ')||'none'} · ${c.findings.length} finding(s)`;
+  return `<span class="t">↳ ${esc(c.name)}</span><span class="d">${esc(d)}</span>${c.archived?'<span class="pill">archived</span>':`<button class="sm" data-action="openMR" data-tid="${c.id}">Merge request</button>`}${close}`;
+}
+function createPane(cid){
+  const root=document.createElement('section');root.className='pane';
+  root.innerHTML='<div class="ph"></div><div class="list"></div><div class="banner" style="display:none"></div><div class="typing"></div><div class="comp"><div class="pop"></div><input></div>';
+  const pe={root,ph:root.querySelector('.ph'),list:root.querySelector('.list'),banner:root.querySelector('.banner'),typing:root.querySelector('.typing'),input:root.querySelector('input'),pop:root.querySelector('.pop'),ac:null};
+  root.addEventListener('mousedown',()=>{if(S.focus!==cid){S.focus=cid;Object.entries(paneEls).forEach(([k,p])=>p.root.classList.toggle('focus',k===cid&&S.panes.length>1))}});
+  pe.input.addEventListener('input',()=>autocomplete(cid));
+  pe.input.addEventListener('keydown',e=>onKey(cid,e));
+  pe.input.addEventListener('blur',()=>setTimeout(()=>hidePop(cid),150));
+  paneEls[cid]=pe;return pe;
+}
+function renderPane(cid){
+  const pe=paneEls[cid],c=S.conts[cid];
+  setHTML(pe.ph,headerHTML(c));
+  const near=pe.list.scrollHeight-pe.list.scrollTop-pe.list.clientHeight<120;
+  if(setHTML(pe.list,c.messages.map(msgHTML).join('')||'<div class="sys">No messages yet.</div>')&&near)pe.list.scrollTop=pe.list.scrollHeight;
+  pe.banner.style.display=c.archived?'block':'none';
+  if(c.archived)setHTML(pe.banner,`Archived. Merged into #general by ${esc(nameOf(c.mergedBy))}. Read-only.`);
+  pe.input.disabled=!!c.archived;
+  pe.input.placeholder=c.archived?'This thread is archived':`Message ${c.type==='thread'?'↳ ':'#'}${c.name} as ${nameOf(S.me)} · @ to ping, / for commands`;
+  const ty=[...(S.typing[cid]||[])].map(nameOf);
+  setHTML(pe.typing,ty.length?esc(ty.join(', '))+(ty.length>1?' are':' is')+' typing…':'');
+  pe.root.classList.toggle('focus',S.focus===cid&&S.panes.length>1);
+}
+function renderPanes(){
+  const host=$('#panes');
+  for(const cid of Object.keys(paneEls))if(!S.panes.includes(cid)){paneEls[cid].root.remove();delete paneEls[cid]}
+  S.panes.forEach((cid,i)=>{const p=paneEls[cid]||createPane(cid);if(host.children[i]!==p.root)host.insertBefore(p.root,host.children[i]||null);renderPane(cid)});
+}
+function renderSide(){
+  setHTML($('#chanList'),`<div class="item ${S.panes.includes('general')?'on':''}" data-action="open" data-cid="general"><span class="nm"># general</span></div>`);
+  setHTML($('#threadList'),threads().map(t=>{const st=t.archived?'merged':t.status==='working'?'working…':t.status==='ready'?'ready to merge':'';
+    return `<div class="item ${t.archived?'arch':''} ${S.panes.includes(t.id)?'on':''}" data-action="open" data-cid="${t.id}"><span class="nm">↳ ${esc(t.name)}</span><span class="st ${t.status==='ready'&&!t.archived?'ready':''}">${st}</span>${t.archived?'':`<span class="beside" data-action="beside" data-cid="${t.id}" title="Open beside">⊞</span>`}</div>`}).join('')
+    ||'<div class="item" style="cursor:default"><span class="nm" style="font-size:12px">No threads yet. Use /thread or +</span></div>');
+  setHTML($('#memList'),S.memory.map(x=>`<div class="mem ${x.sup?'sup':''} ${x.kind==='Open question'?'q':''}" data-action="goto" data-cid="${x.tid}" data-msg="${x.msg}" title="From #${esc(x.threadName)}, approved by ${esc(nameOf(x.approver))}">${esc(x.text)}</div>`).join('')
+    ||'<div class="mem" style="border-color:var(--line);cursor:default">Nothing merged yet. Approved items from merge requests land here.</div>');
+}
+function renderMembers(){
+  const ppl=Object.values(S.people),ags=Object.values(S.agents);
+  let h=`<div class="sec">People · ${ppl.filter(p=>p.online).length} online</div>`;
+  ppl.forEach(p=>{h+=`<div class="mem-row" data-action="mention" data-h="${p.handle}" title="Click to @mention"><div class="av">${p.ini}<span class="dot ${p.online?'on':''}"></span></div><div><div>${esc(p.name)}${p.id===S.me?' <span class="tm">(you)</span>':''}</div><div class="meta">${p.online?'online':'offline'}</div></div></div>`});
+  h+=`<div class="sec">AI agents · ${ags.filter(a=>a.status!=='merged').length}</div>`;
+  ags.forEach(a=>{const ins=threads().filter(t=>t.agents.includes(a.id)&&!t.archived).map(t=>'↳'+t.name).join(', ');
+    h+=`<div class="mem-row ${a.status==='merged'?'gone':''}" data-action="mention" data-h="${a.handle}" title="Click to @mention"><div class="av ai">${esc(a.handle[0])}</div><div style="min-width:0"><div>${esc(a.name)} <span class="pill ${a.status}">${a.status==='merged'?'merged into '+esc(S.agents[a.mergedInto].handle):a.status}</span></div><div class="meta">${esc(a.task)}${ins?' · '+esc(ins):''}</div></div></div>`});
+  setHTML($('#members'),h);
+}
+function renderTop(){
+  $('#title').textContent=S.panes.map(cid=>(S.conts[cid].type==='thread'?'↳ ':'# ')+S.conts[cid].name).join('   |   ');
+  const sel=$('#viewer');const opts=Object.values(S.people).map(p=>`<option value="${p.id}">${p.name}${p.online?'':' (offline)'}</option>`).join('');
+  if(sel._h!==opts){sel._h=opts;sel.innerHTML=opts}sel.value=S.me;
+  $('#spend').textContent=`Shared pool · ${(S.spend/1000).toFixed(1)}k tokens`;
+}
+function render(){if(!$('#panes'))return;renderSide();renderPanes();renderMembers();renderTop()}
+
+/* ---------- panes and navigation ---------- */
+function openPane(cid,beside){
+  if(!S.conts[cid])return;
+  if(S.panes.includes(cid)){S.focus=cid;render();return}
+  if(beside){if(S.panes.length>=3)S.panes.shift();S.panes.push(cid)}
+  else{const i=S.panes.indexOf(S.focus);S.panes[i<0?0:i]=cid}
+  S.focus=cid;render();
+}
+function closePane(cid){if(S.panes.length<2)return;S.panes=S.panes.filter(x=>x!==cid);if(S.focus===cid)S.focus=S.panes[0];render()}
+function splitView(){
+  const act=threads().filter(t=>!t.archived).slice(-2).map(t=>t.id);
+  if(!act.length){sys('general','Create a thread first, then open split view.',{visibleTo:S.me});return}
+  S.panes=act.length>=2?act:['general',act[0]];S.focus=S.panes[0];render();
+}
+function gotoMsg(cid,mid){
+  if(!S.conts[cid])return;
+  if(!S.panes.includes(cid))openPane(cid,S.panes.length<2);else S.focus=cid;
+  S.flash={id:mid,until:Date.now()+1600};render();
+  const el=paneEls[cid]&&paneEls[cid].list.querySelector(`[data-mid="${mid}"]`);
+  if(el)el.scrollIntoView({block:'center',behavior:'smooth'});
+  setTimeout(render,1700);
+}
+function setViewer(id){
+  S.me=id;const p=S.people[id];
+  if(!p.online){p.online=true;sys('general',`${p.name} joined the workspace.`);postSummary('general',null,id)}
+  render();
+}
+function insertText(cid,txt){const pe=paneEls[cid]||paneEls[S.panes[0]];if(!pe||pe.input.disabled)return;const v=pe.input.value;pe.input.value=v+(v&&!v.endsWith(' ')?' ':'')+txt;pe.input.focus()}
+
+/* ---------- composer autocomplete ---------- */
+function hidePop(cid){const pe=paneEls[cid];if(pe){pe.pop.style.display='none';pe.ac=null}}
+function autocomplete(cid){
+  const pe=paneEls[cid];const v=pe.input.value;const pos=pe.input.selectionStart;const before=v.slice(0,pos);let items=[],m,typed='';
+  if((m=before.match(/^\/([\w-]*)$/))){typed='/'+m[1];items=COMMANDS.filter(c=>c.c.slice(1).startsWith(m[1].toLowerCase())).map(c=>({ins:c.c+' ',label:`<span class="cmd">${c.c}</span> <span class="tm">${esc(c.a)}</span>`,d:c.d,from:0}))
+    .filter((x,i,arr)=>arr.findIndex(y=>y.label===x.label)===i)}
+  else if((m=before.match(/(^|\s)@(\w*)$/))){typed='@'+m[2];const q=m[2].toLowerCase(),from=pos-m[2].length-1;
+    const all=[...Object.values(S.people).map(p=>({h:p.handle,d:'person · '+(p.online?'online':'offline')})),...Object.values(S.agents).filter(a=>a.status!=='merged').map(a=>({h:a.handle,d:'AI agent · '+a.task}))];
+    items=all.filter(x=>x.h.toLowerCase().startsWith(q)).map(x=>({ins:'@'+x.h+' ',label:`<span class="men">@${esc(x.h)}</span>`,d:x.d,from}))}
+  else if((m=before.match(/^\/merge\s+(\w*)$/i))){typed=m[1];const q=m[1].toLowerCase();
+    items=threads().filter(t=>!t.archived&&t.name.toLowerCase().startsWith(q)).map(t=>({ins:t.name,label:'↳ '+esc(t.name),d:'thread · '+t.status,from:pos-m[1].length}))}
+  items=items.filter(x=>x.ins.trim().toLowerCase()!==typed.toLowerCase()||x.ins.startsWith('/merge')&&typed!=='/merge');
+  if(typed.toLowerCase()==='/merge')items=[];
+  if(!items.length){hidePop(cid);return}
+  pe.ac={items,sel:0,pos};
+  pe.pop.innerHTML=items.map((x,i)=>`<div class="${i===0?'sel':''}" data-i="${i}">${x.label}<small>${esc(x.d)}</small></div>`).join('');
+  pe.pop.style.display='block';
+  [...pe.pop.children].forEach(d=>d.addEventListener('mousedown',e=>{e.preventDefault();pickAC(cid,+d.dataset.i)}));
+}
+function pickAC(cid,i){
+  const pe=paneEls[cid];const x=pe.ac.items[i];const v=pe.input.value;
+  pe.input.value=v.slice(0,x.from)+x.ins+v.slice(pe.ac.pos);
+  const p=x.from+x.ins.length;pe.input.setSelectionRange(p,p);hidePop(cid);pe.input.focus();autocomplete(cid);
+}
+function onKey(cid,e){
+  const pe=paneEls[cid];const open=pe.ac&&pe.pop.style.display==='block';
+  if(open&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();pe.ac.sel=(pe.ac.sel+(e.key==='ArrowDown'?1:-1)+pe.ac.items.length)%pe.ac.items.length;[...pe.pop.children].forEach((d,i)=>d.classList.toggle('sel',i===pe.ac.sel));return}
+  if(open&&(e.key==='Tab'||e.key==='Enter')){e.preventDefault();pickAC(cid,pe.ac.sel);return}
+  if(e.key==='Escape'){hidePop(cid);return}
+  if(e.key==='Enter'){e.preventDefault();const v=pe.input.value;pe.input.value='';hidePop(cid);send(cid,v)}
+}
+
+/* ---------- new thread modal ---------- */
+function openNewThread(){
+  const ags=Object.values(S.agents).filter(a=>a.status!=='merged'&&a.id!=='planner');
+  $('#modalRoot').innerHTML=`<div class="overlay" data-action="closeModal-bg"><div class="modal" style="width:min(480px,94vw)" role="dialog" aria-label="New thread"><h3>New thread</h3><div class="sub">Group the agents and people who work on one topic. One thread can hold several agents.</div>
+    <input id="ntName" placeholder="Pitch" style="width:100%"><div class="err" id="ntErr"></div>
+    <h5>Agents</h5>${ags.length?ags.map(a=>`<label class="fnd"><input type="checkbox" data-ag="${a.id}"> ${esc(a.name)} <span class="tm">${esc(a.task)}</span></label>`).join(''):'<div class="sub">No agents yet. Use /split first.</div>'}
+    <h5>People</h5>${Object.values(S.people).map(p=>`<label class="fnd"><input type="checkbox" data-pp="${p.id}" ${p.id===S.me?'checked':''}> ${esc(p.name)}</label>`).join('')}
+    <div class="mf"><span></span><span><button class="ghost" data-action="closeModal">Cancel</button> <button class="pri" data-action="createThreadModal">Create thread</button></span></div></div></div>`;
+  $('#ntName').addEventListener('input',()=>$('#ntErr').textContent='');
+  $('#ntName').addEventListener('keydown',e=>{if(e.key==='Enter')submitNewThread()});
+  $('#ntName').focus();
+}
+function submitNewThread(){
+  const n=$('#ntName').value.trim().replace(/\s+/g,'-');if(!n){$('#ntErr').textContent='Enter a thread name first';return}
+  const ag=[...document.querySelectorAll('[data-ag]')].filter(x=>x.checked).map(x=>x.dataset.ag);
+  const pp=[...document.querySelectorAll('[data-pp]')].filter(x=>x.checked).map(x=>x.dataset.pp);
+  $('#modalRoot').innerHTML='';
+  const t=createThread(n,ag,pp.length?pp:[S.me],'general');openPane(t.id,true);
+}
+
+/* ---------- demo script ---------- */
+const STEPS=[
+  {as:'jongree',t:'Jongree asks the Coordinator to split the goal',fill:'/split demo, deck, research',cid:'general'},
+  {t:'Click Confirm split, then Create these threads. Agents work in parallel.'},
+  {t:'Open both threads side by side',act:'splitView'},
+  {as:'lia',t:'Lia pings the Deck agent. It replies to her message.',fill:'@Deck make the slides monochrome',zh:'@Deck 把投影片改成黑白',thread:'Pitch'},
+  {as:'jongree',t:'Jongree sends a conflicting instruction. The agent stops and asks.',fill:'@Deck keep the neon green style',zh:'@Deck 保留霓虹綠風格',thread:'Pitch'},
+  {t:'Pick one option on the conflict card'},
+  {as:'jongree',t:'Merge two agents into one',fill:'/merge @Deck @Research',thread:'Pitch'},
+  {as:'jongree',t:'Hand the Pitch thread to Lia',fill:'@Lia take over Pitch',zh:'@Lia 接手 Pitch',cid:'general'},
+  {as:'jongree',t:'Open the AI merge request for Prototype and merge it.',fill:'/merge Prototype',cid:'general'},
+  {as:'jongree',t:'Merge Pitch. Pick Reject both on the pitch-time conflict.',fill:'/merge Pitch',cid:'general'},
+  {as:'jongree',t:'Ask the Coordinator. It plans only from approved decisions.',fill:"@Coordinator what's our plan for the pitch?",zh:'@Coordinator 我們的演講計劃是什麼？',cid:'general'},
+  {as:'utku',t:'Utku joins late and gets a private catch-up summary'}
+];
+function renderGuide(){
+  $('#guide').innerHTML=`<h4>Demo script <span><button class="sm ghost" data-action="reset" title="Start the demo again">Reset</button> <button class="sm ghost" data-action="toggleGuide" aria-label="Hide demo script">✕</button></span></h4><p>Each Fill button types the step for you. Press Enter in the composer to send.</p>`+
+    STEPS.map((s,i)=>`<div class="step ${S.done[i]?'done':''}"><span class="n">${i+1}</span><span class="s">${esc(s.t)}${s.fill?`<code>${esc(fillOf(s))}</code>`:''}</span>${s.fill||s.act||s.as==='utku'?`<button class="sm" data-action="step" data-i="${i}">${s.fill?'Fill':'Do'}</button>`:''}</div>`).join('');
+}
+function runStep(i){
+  const s=STEPS[i];
+  if(s.as&&s.as!==S.me)setViewer(s.as);
+  if(s.act==='splitView')splitView();
+  if(s.fill){
+    let cid=s.cid||'general';
+    if(s.thread){const t=findThread(s.thread);if(t&&!t.archived)cid=t.id}
+    if(!S.panes.includes(cid))openPane(cid,true);
+    S.focus=cid;render();
+    const pe=paneEls[cid];pe.input.value=fillOf(s);pe.input.focus();hidePop(cid);
+  }
+  S.done[i]=true;renderGuide();
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-action]');if(!el)return;
+  const a=el.dataset.action,d=el.dataset;
+  switch(a){
+    case 'open':openPane(d.cid,false);break;
+    case 'beside':e.stopPropagation();openPane(d.cid,true);break;
+    case 'closePane':closePane(d.cid);break;
+    case 'confirmSplit':confirmSplit(S.msgs[d.msg]);break;
+    case 'cancelSplit':{const m=S.msgs[d.msg];if(m.card.state==='pending'){m.card.state='cancelled';sys(m.cid,`${nameOf(S.me)} cancelled the split.`)}break}
+    case 'acceptSuggest':acceptSuggest(S.msgs[d.msg]);break;
+    case 'resolve':resolveConflict(S.msgs[d.msg],+d.i);break;
+    case 'openMR':openMR(d.tid);break;
+    case 'closeMR':MR=null;renderMR();break;
+    case 'closeMR-bg':if(e.target===el){MR=null;renderMR()}break;
+    case 'closeModal':$('#modalRoot').innerHTML='';break;
+    case 'closeModal-bg':if(e.target===el)$('#modalRoot').innerHTML='';break;
+    case 'approveMR':approveMR();break;
+    case 'cfChoice':MR.conflicts[+d.i].choice=el.value;break;
+    case 'goto':if(MR){MR=null;renderMR()}gotoMsg(d.cid,d.msg);break;
+    case 'mention':insertText(S.focus,'@'+d.h+' ');break;
+    case 'newThread':openNewThread();break;
+    case 'createThreadModal':submitNewThread();break;
+    case 'toggleGuide':$('#guide').classList.toggle('hidden');break;
+    case 'step':runStep(+d.i);break;
+    case 'splitView':splitView();break;
+    case 'reset':location.href=location.href.split('?')[0];break;
+    case 'lang':setLang(LANG==='zh'?'en':'zh');break;
+  }
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#modalRoot').innerHTML){MR=null;$('#modalRoot').innerHTML=''}});
+$('#viewer').addEventListener('change',e=>setViewer(e.target.value));
+
+/* ---------- language: English / 繁體中文 ---------- */
+let LANG='en';try{if(localStorage.getItem('synLang')==='zh')LANG='zh'}catch(e){}
+{const q=new URLSearchParams(location.search).get('lang');if(q==='zh'||q==='en')LANG=q}
+const fillOf=s=>LANG==='zh'&&s.zh?s.zh:s.fill;
+const TAGZ={'pitch time':'演講時間','deck style':'簡報風格','budget':'預算','pricing style':'定價風格','database':'資料庫','login':'登入','first market':'首個市場','neon green':'霓虹綠','monochrome':'黑白'};
+const ZH={
+  // chrome
+  'Channels':'頻道','Threads':'討論串','Shared memory':'共享記憶','Viewing as':'目前身分','Split view':'分割檢視','Demo script':'示範腳本',
+  'New thread':'新討論串','Placeholder: real billing is not in the MVP':'示意：MVP 未有真正收費','Start the demo again':'重新開始示範',
+  'Hide demo script':'隱藏示範腳本','Close pane':'關閉面板','Open beside':'在旁邊打開','Click to @mention':'按一下即可 @提及',
+  // seed + coordinator
+  "We have until 14:00 to ship the Synapsis demo and the pitch deck. 5-minute pitch, 3 speakers. Let's split it.":'我們要在 14:00 前交出 Synapsis 示範和簡報。5 分鐘演講，3 位講者。來分工吧。',
+  "I'll own the deck. Utku joins later.":'簡報由我負責。Utku 稍後加入。',
+  'Coordinator is ready. Ping':'Coordinator 已準備好。可以提及','or type /help to see commands.':'或輸入 /help 查看指令。',
+  'Commands':'指令',"I'm paused until the conflict above is resolved.":'上面的衝突解決前，我會先暫停。',
+  "I haven't started a branch yet. Add me to a thread and I'll start.":'我還未開始任何分支。把我加入討論串就會開始。',
+  "Here's the plan, built only from what the team approved in merge requests:":'這是計劃，只根據團隊在合併請求中批准的內容制定：',
+  'Nothing has been merged yet, so I have no approved decisions to plan from. Split the goal with /split, then merge the branches you approve.':'目前還沒有合併任何內容，所以沒有已批准的決定可用。先用 /split 拆分目標，再合併你們批准的分支。',
+  'I can split this goal into parallel branches. Try /split demo, deck, research.':'我可以把目標拆成並行分支。試試 /split demo, deck, research。',
+  "Here's where things stand:":'目前進度：',
+  'Suggested threads. You decide which agents work together. You can also make your own with /thread or the + button.':'建議的討論串。由你決定哪些代理一起工作，也可以用 /thread 或 + 按鈕自己建立。',
+  'Create a thread first, then open split view.':'請先建立討論串，再打開分割檢視。',
+  // merge request
+  'AI merge request':'AI 合併請求','Agents in this branch are still working, so the list below may be incomplete. You can merge now or wait.':'此分支的代理仍在工作，下面的清單可能不完整。可以現在合併或稍等。',
+  "Both can't be true. Pick one before merging.":'兩者不能同時成立。合併前請選一個。','This branch':'此分支','Already merged':'已合併',
+  'Keep this branch (replaces the merged one)':'保留此分支（取代已合併的內容）','Keep what is already merged':'保留已合併的內容','Reject both':'兩者都拒絕',
+  'Keep both as an open question for the team':'兩者都保留，作為團隊待決問題','No other findings.':'沒有其他發現。','Approving as':'批准人：',
+  '. Anything you leave unticked stays in the archived branch.':'。未勾選的內容會留在封存分支中。','Cancel':'取消','Merge selected':'合併所選',
+  'Select at least one item to merge, or press Cancel.':'請至少選擇一項合併，或按取消。',
+  // cards
+  'Confirm split':'確認拆分','Confirmed':'已確認','Cancelled':'已取消','Suggested threads':'建議的討論串','Create these threads':'建立這些討論串',
+  'Make my own':'自己建立','Created':'已建立','view message':'查看訊息','Decision':'決定','Recommendation':'建議','Risk':'風險','Open question':'待決問題',
+  'Note':'備註','Review merge request':'審閱合併請求','View archived thread':'查看封存討論串','Plan from merged decisions':'根據已合併決定的計劃',
+  'Still open':'仍待決定','New branches will start with this context.':'新分支會以這些內容作為背景開始。','Open thread':'打開討論串',
+  'ping a person or agent. Agents only answer when pinged.':'提及成員或代理。代理只在被提及時回應。','take over Pitch · hand a thread to someone':'接手 Pitch · 把討論串交給別人',
+  'Coordinator splits the goal into parallel agents':'Coordinator 把目標拆給並行代理','Create a thread and add agents':'建立討論串並加入代理',
+  'Open an AI merge request for a thread':'為討論串打開 AI 合併請求','Merge agents into one':'把代理合併成一個',
+  'Coordinator posts a catch-up summary':'Coordinator 發布進度摘要','Show all commands':'顯示所有指令',
+  // messages, panes, sidebar, members
+  '· only visible to you':'· 只有你看得到','replying to':'回覆','SYSTEM':'系統',
+  'Goal: a working demo and a 5-minute pitch by 14:00':'目標：14:00 前完成可運作的示範和 5 分鐘演講','archived':'已封存','Merge request':'合併請求',
+  'No messages yet.':'暫時沒有訊息。','This thread is archived':'此討論串已封存','merged':'已合併','working…':'工作中…','ready to merge':'可合併',
+  'No threads yet. Use /thread or +':'暫時沒有討論串。用 /thread 或 +','Nothing merged yet. Approved items from merge requests land here.':'暫時沒有合併內容。合併請求中批准的項目會放在這裡。',
+  'online':'在線','offline':'離線','(you)':'（你）','idle':'待命','working':'工作中','paused':'已暫停','ready':'可合併','open':'開放','coordination':'統籌','monochrome':'黑白','neon green':'霓虹綠',
+  // guide
+  'Reset':'重設','Each Fill button types the step for you. Press Enter in the composer to send.':'每個「填入」按鈕會幫你輸入該步驟，在輸入框按 Enter 發送。','Fill':'填入','Do':'執行',
+  'Jongree asks the Coordinator to split the goal':'Jongree 請 Coordinator 拆分目標',
+  'Click Confirm split, then Create these threads. Agents work in parallel.':'按「確認拆分」，再按「建立這些討論串」。代理會同時工作。',
+  'Open both threads side by side':'並排打開兩個討論串',
+  'Lia pings the Deck agent. It replies to her message.':'Lia 提及 Deck 代理，它會直接回覆那則訊息。',
+  'Jongree sends a conflicting instruction. The agent stops and asks.':'Jongree 發出相反的指示，代理會停下來詢問。',
+  'Pick one option on the conflict card':'在衝突卡上選一個選項','Merge two agents into one':'把兩個代理合併成一個','Hand the Pitch thread to Lia':'把 Pitch 討論串交給 Lia',
+  'Open the AI merge request for Prototype and merge it.':'打開 Prototype 的 AI 合併請求並合併。',
+  'Merge Pitch. Pick Reject both on the pitch-time conflict.':'合併 Pitch。在演講時間衝突上選「兩者都拒絕」。',
+  'Ask the Coordinator. It plans only from approved decisions.':'問 Coordinator，它只根據已批准的決定做計劃。',
+  'Utku joins late and gets a private catch-up summary':'Utku 遲到加入，收到一份私人進度摘要',
+  // new thread modal
+  'Group the agents and people who work on one topic. One thread can hold several agents.':'把負責同一主題的代理和成員放在一起。一個討論串可以有多個代理。',
+  'Agents':'代理','People':'成員','Create thread':'建立討論串','No agents yet. Use /split first.':'暫時沒有代理。請先用 /split。','Enter a thread name first':'請先輸入討論串名稱',
+  // scripted findings
+  'Build a scripted demo first; connect real AI only if time allows.':'先做腳本示範；有時間才接上真正的 AI。',
+  'Spend 3 minutes of the 5-minute pitch on the live demo.':'5 分鐘演講中用 3 分鐘做現場示範。',
+  'Show split view first, or the merge request first?':'先展示分割檢視，還是先展示合併請求？',
+  'Main pitch is 12 slides; extra detail goes in a Q&A appendix.':'主簡報 12 頁；其他細節放在問答附錄。',
+  'Spend 3 minutes of the 5-minute pitch on slides.':'5 分鐘演講中用 3 分鐘講投影片。','Who presents which slides?':'誰負責講哪幾頁？',
+  'Demo (3 min) plus slides (3 min) is 6 minutes against a 5-minute limit.':'示範（3 分鐘）加投影片（3 分鐘）共 6 分鐘，超出 5 分鐘上限。',
+  'Split the 5 minutes: 2 minutes of demo, 3 minutes of slides.':'把 5 分鐘分成：2 分鐘示範、3 分鐘投影片。',
+  "Lead with the merge request: Slack and Cursor don't review non-code AI work.":'以合併請求開場：Slack 和 Cursor 不會審閱非程式碼的 AI 工作。',
+  // English demo messages (shown translated if sent before switching)
+  'make the slides monochrome':'把投影片改成黑白','keep the neon green style':'保留霓虹綠風格','take over Pitch':'接手 Pitch',"what's our plan for the pitch?":'我們的演講計劃是什麼？',
+  '@Deck make the slides monochrome':'@Deck 把投影片改成黑白','@Deck keep the neon green style':'@Deck 保留霓虹綠風格','@Lia take over Pitch':'@Lia 接手 Pitch',
+  "@Coordinator what's our plan for the pitch?":'@Coordinator 我們的演講計劃是什麼？'
+};
+const tz=s=>{const k=String(s).trim();return TAGZ[k.toLowerCase()]||ZH[k]||k};
+const trq=s=>{const r=tr(s);return r==null?s:r};
+const none=s=>s==='none'?'無':s;
+const ZR=[
+  [/^Unknown command (\S+)\. Type \/help to see commands\.$/,m=>`未知指令 ${m[1]}。輸入 /help 查看指令。`],
+  [/^(.+) was merged into (.+)\. (.+) will answer\.$/,m=>`${m[1]} 已合併到 ${m[2]}，將由 ${m[3]} 回答。`],
+  [/^I've stopped\. I got two different instructions about (.+)\. Which one should I follow\?$/,m=>`我先停下來了。關於${tz(m[1])}，我收到兩個不同的指示。應該聽哪一個？`],
+  [/^Got it\. Updated my (.+) draft: (.+)\.$/,m=>`收到。已更新 ${m[1]} 草稿：${m[2].split(', ').map(p=>p.split(' = ').map(tz).join(' = ')).join('，')}。`],
+  [/^I have (\d+) findings for (.+) so far\. Latest: "(.*)"$/,m=>`${m[2]} 目前有 ${m[1]} 項發現。最新：「${trq(m[3])}」`],
+  [/^On it\. I'll fold that into the (.+) draft\.$/,m=>`收到，我會把它加入 ${m[1]} 草稿。`],
+  [/^(\d+) thread\(s\): (\d+) active(?: \((.+)\))?, (\d+) merged\.$/,m=>`${m[1]} 個討論串：${m[2]} 個進行中${m[3]?'（'+m[3]+'）':''}，${m[4]} 個已合併。`],
+  [/^(\d+) approved item\(s\) in shared memory(?:: (.+))?\.$/,m=>`共享記憶中有 ${m[1]} 項已批准內容${m[2]?'：'+m[2].replace(/"([^"]+)"/g,(x,y)=>'「'+trq(y)+'」').replace(/; /g,'；'):''}。`],
+  [/^(\d+) AI agents on the team\.$/,m=>`團隊中有 ${m[1]} 個 AI 代理。`],
+  [/^Waiting on a person: (.+) paused on a conflict\.$/,m=>`等待成員處理：${m[1]} 因衝突暫停。`],
+  [/^Welcome, (.+)\. Here's what you missed:$/,m=>`歡迎，${m[1]}。這是你錯過的內容：`],
+  [/^Here's how I'd split this\. Confirm to add (\d+) agents to the team\.$/,m=>`我建議這樣拆分。確認後會加入 ${m[1]} 個代理。`],
+  [/^(.+) confirmed the split\. (.+) joined the team\.$/,m=>`${m[1]} 確認了拆分。${m[2]} 加入了團隊。`],
+  [/^(.+) created thread (#\S+)(?: with (.+))?$/,m=>`${m[1]} 建立了討論串 ${m[2]}${m[3]?'，加入 '+m[3]:''}`],
+  [/^Thread created by (.+?)\. (?:Agents: (.+)\.|No agents yet\.)$/,m=>`討論串由 ${m[1]} 建立。${m[2]?'代理：'+m[2]+'。':'尚未加入代理。'}`],
+  [/^Starting on (.+)\. I'll post findings here\.$/,m=>`開始處理 ${m[1]}，我會在這裡發布發現。`],
+  [/^First pass on (.+) is done\. Here's what I found:$/,m=>`${m[1]} 的第一輪已完成。以下是我的發現：`],
+  [/^Handoff: (#\S+) is now owned by (.+) \(was (.+)\)$/,m=>`交接：${m[1]} 現由 ${m[2]} 負責（原本是 ${m[3]}）`],
+  [/^(.+) handed this thread to (.+)\. Context attached\.$/,m=>`${m[1]} 把這個討論串交給 ${m[2]}，已附上背景資料。`],
+  [/^(#\S+) was already merged\.$/,m=>`${m[1]} 已經合併過了。`],
+  [/^I now cover (.+), with the full context from (.+)\.$/,m=>`我現在負責 ${m[1]}，並帶有 ${m[2]} 的完整背景。`],
+  [/^Merged into #general by (.+)\. This thread is archived and read-only\.$/,m=>`已由 ${m[1]} 合併到 #general。此討論串已封存，只供閱讀。`],
+  [/^(.+) merged (#\S+) into #general$/,m=>`${m[1]} 把 ${m[2]} 合併到 #general`],
+  [/^(.+ Agent) merged into (.+ Agent)$/,m=>`${m[1]} 已合併到 ${m[2]}`],
+  [/^Thanks, (.+)\. Going with (.+)\. Resuming work\.$/,m=>`謝謝，${m[1]}。採用${tz(m[2])}，繼續工作。`],
+  [/^(.+): (.+) \(asked by (.+)\)$/,m=>`${tz(m[1])}：${tz(m[2])}（由 ${m[3]} 提出）`],
+  [/^(.+): (.+) \(chosen by (.+) after a conflict\)$/,m=>`${tz(m[1])}：${tz(m[2])}（${m[3]} 在衝突後選定）`],
+  [/^(.+) needs a decision: "(.+)" vs "(.+)"$/,m=>`${tz(m[1])}需要決定：「${trq(m[2])}」還是「${trq(m[3])}」`],
+  [/^First draft of the (.+) plan is ready for review\.$/,m=>`${m[1]} 計劃的初稿已可供審閱。`],
+  [/^What does success look like for (.+)\?$/,m=>`${m[1]} 怎樣才算成功？`],
+  [/^Proposed split · (\d+) parallel agents$/,m=>`建議拆分 · ${m[1]} 個並行代理`],
+  [/^Conflict: (.+)$/,m=>`衝突：${tz(m[1])}`],
+  [/^Conflicts to resolve \((\d+)\)$/,m=>`待解決衝突（${m[1]}）`],
+  [/^(.+) conflict$/,m=>`${tz(m[1])}衝突`],
+  [/^· asked by (.+)$/,m=>`· 由 ${m[1]} 提出`],
+  [/^Use (.+)$/,m=>`採用${tz(m[1])}`],
+  [/^Resolved: (.+) · chosen by (.+)$/,m=>`已解決：${tz(m[1])} · 由 ${m[2]} 選定`],
+  [/^Merged into shared memory · (\d+) item\(s\)$/,m=>`已合併到共享記憶 · ${m[1]} 項`],
+  [/^from (#\S+) · (.+) · approved by (.+)$/,m=>`來自 ${m[1]} · ${m[2]} · 由 ${m[3]} 批准`],
+  [/^(#\S+) · approved by (.+)$/,m=>`${m[1]} · 由 ${m[2]} 批准`],
+  [/^(\d+) item\(s\) left in the archived branch\.$/,m=>`封存分支中尚有 ${m[1]} 項未合併。`],
+  [/^Open (#\S+)$/,m=>`打開 ${m[1]}`],
+  [/^Context attached: (\d+) recent message\(s\), (\d+) finding\(s\)\.$/,m=>`已附背景：${m[1]} 則近期訊息、${m[2]} 項發現。`],
+  [/^Carried over: (\d+) finding\(s\), (\d+) instruction\(s\), (\d+) thread\(s\)\.$/,m=>`已轉移：${m[1]} 項發現、${m[2]} 個指示、${m[3]} 個討論串。`],
+  [/^: ([\s\S]+)$/,m=>`：${trq(m[1])}`],
+  [/^owner (.+?) · agents: (.+) · (\d+) finding\(s\)$/,m=>`負責人 ${m[1]} · 代理：${none(m[2])} · ${m[3]} 項發現`],
+  [/^#(\S+) → #general · owner (.+?) · agents: (.+?) · people: (.+)$/,m=>`#${m[1]} → #general · 負責人 ${m[2]} · 代理：${none(m[3])} · 成員：${m[4]}`],
+  [/^Archived\. Merged into #general by (.+)\. Read-only\.$/,m=>`已封存。由 ${m[1]} 合併到 #general，只供閱讀。`],
+  [/^Message (↳ |#)(\S+) as (.+) · @ to ping, \/ for commands$/,m=>`以 ${m[3]} 身分在 ${m[1]}${m[2]} 發訊息 · @ 提及，/ 輸入指令`],
+  [/^(.+) (?:is|are) typing…$/,m=>`${m[1]} 正在輸入…`],
+  [/^From (#\S+), approved by (.+)$/,m=>`來自 ${m[1]}，由 ${m[2]} 批准`],
+  [/^People · (\d+) online$/,m=>`成員 · ${m[1]} 人在線`],
+  [/^AI agents · (\d+)$/,m=>`AI 代理 · ${m[1]}`],
+  [/^merged into (.+)$/,m=>`已合併到 ${m[1]}`],
+  [/^(.+) \(offline\)$/,m=>`${m[1]}（離線）`],
+  [/^Shared pool · (.+) tokens$/,m=>`共用額度 · ${m[1]} tokens`],
+  [/^(.+) joined the workspace\.$/,m=>`${m[1]} 加入了工作區。`],
+  [/^(.+ Agent) in (#\S+)$/,m=>`${m[2]} 的 ${m[1]}`],
+  [/^What this branch produced \((\d+)\) · pick what to merge$/,m=>`此分支的產出（${m[1]}）· 選擇要合併的內容`],
+  [/^Source: (.+) · (\d\d:\d\d) · (#\S+)$/,m=>`來源：${m[1]} · ${m[2]} · ${m[3]}`],
+  [/^person · (online|offline)$/,m=>`成員 · ${m[1]==='online'?'在線':'離線'}`],
+  [/^AI agent · (.+)$/,m=>`AI 代理 · ${m[1]}`],
+  [/^thread · (.+)$/,m=>`討論串 · ${trq(m[1])}`],
+  [/^· (.+)$/,m=>`· ${trq(m[1])}`]
+];
+const _trc=new Map();
+function tr(s){
+  if(_trc.has(s))return _trc.get(s);
+  let r=null;
+  if(Object.prototype.hasOwnProperty.call(ZH,s))r=ZH[s];
+  else for(const[re,f]of ZR){const m=s.match(re);if(m){r=f(m);break}}
+  _trc.set(s,r);return r;
+}
+function applyLang(){
+  const zh=LANG==='zh';
+  document.documentElement.lang=zh?'zh-Hant-HK':'en';
+  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;
+  while((n=w.nextNode())){
+    const p=n.parentNode;if(!p||p.nodeName==='SCRIPT'||p.nodeName==='STYLE'||(p.id==='langBtn'))continue;
+    if(zh){
+      if(n._zh!==undefined&&n.data===n._zh)continue;
+      const d=n.data,m=d.match(/^(\s*)([\s\S]*?)(\s*)$/);if(!m[2])continue;
+      const t=tr(m[2]);if(t==null||t===m[2])continue;
+      n._en=d;n._zh=m[1]+t+m[3];n.data=n._zh;
+    }else if(n._en!==undefined){if(n.data===n._zh)n.data=n._en;n._en=n._zh=undefined}
+  }
+  document.querySelectorAll('[placeholder],[title],[aria-label]').forEach(el=>{
+    ['placeholder','title','aria-label'].forEach(a=>{
+      const v=el.getAttribute(a);if(v==null)return;el._a=el._a||{};const st=el._a[a];
+      if(zh){if(st&&v===st.zh)return;const t=tr(v.trim());if(t==null)return;el._a[a]={en:v,zh:t};el.setAttribute(a,t)}
+      else if(st){if(v===st.zh)el.setAttribute(a,st.en);delete el._a[a]}
+    });
+  });
+  const b=$('#langBtn');if(b)b.textContent=zh?'English':'中文';
+}
+function setLang(l){
+  LANG=l;try{localStorage.setItem('synLang',l)}catch(e){}
+  applyLang();renderGuide();render();if(MR)renderMR();
+}
+{const _r=render,_m=renderMR,_g=renderGuide,_n=openNewThread,_a=autocomplete;
+  render=function(){_r();applyLang()};renderMR=function(){_m();applyLang()};renderGuide=function(){_g();applyLang()};
+  openNewThread=function(){_n();applyLang()};autocomplete=function(c){_a(c);applyLang()};}
+
+/* ---------- seed ---------- */
+post('general',{atype:'person',author:'jongree',text:"We have until 14:00 to ship the Synapsis demo and the pitch deck. 5-minute pitch, 3 speakers. Let's split it."});
+post('general',{atype:'person',author:'lia',text:"I'll own the deck. Utku joins later."});
+sys('general','Coordinator is ready. Ping @Coordinator or type /help to see commands.');
+renderGuide();render();
+
+/* ---------- screenshot mode: index.html?shot=N ---------- */
+async function autoplay(n){
+  const w=ms=>new Promise(r=>setTimeout(r,ms));
+  $('#guide').classList.add('hidden');
+  const find=type=>Object.values(S.msgs).filter(m=>m.card&&m.card.type===type).pop();
+  send('general','/split demo, deck, research');await w(1600);
+  if(n===1)return done();
+  confirmSplit(find('split'));await w(1400);acceptSuggest(find('suggest'));await w(9000);
+  splitView();if(n===2)return done();
+  const pr=findThread('Pitch');
+  setViewer('lia');send(pr.id,'@Deck make the slides monochrome');await w(1400);
+  setViewer('jongree');send(pr.id,'@Deck keep the neon green style');await w(1300);
+  if(n===3){S.panes=[pr.id];S.focus=pr.id;return done()}
+  resolveConflict(find('conflict'),1);await w(1100);
+  send(pr.id,'/merge @Deck @Research');await w(1300);
+  send('general','@Lia take over Pitch');await w(400);
+  if(n===4){S.panes=['general',pr.id];return done()}
+  S.panes=['general'];S.focus='general';
+  openMR(findThread('Prototype').id);
+  if(n===5)return done();
+  approveMR();await w(300);openMR(pr.id);MR.conflicts.forEach(c=>c.choice='neither');renderMR();
+  if(n===6)return done();
+  approveMR();await w(300);
+  send('general',"@Coordinator what's our plan for the pitch?");await w(1800);
+  if(n===7)return done();
+  setViewer('utku');await w(1200);return done();
+  function done(){render();renderMR();Object.values(paneEls).forEach(p=>p.list.scrollTop=p.list.scrollHeight);
+    document.title='SHOT-READY';}
+}
+const _shot=new URLSearchParams(location.search).get('shot');if(_shot)autoplay(+_shot);
+</script>
+</body>
+</html>

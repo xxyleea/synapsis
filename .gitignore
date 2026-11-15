@@ -1,0 +1,24 @@
+# dependencies / env
+node_modules/
+.env
+.env.*
+
+# OS / editor / tool files
+~$*
+.DS_Store
+Thumbs.db
+.claude/
+.workbuddy/
+*.genie
+
+# private planning material (kept locally, not published)
+founder/
+
+# pitch deck: only the final PDF and product screenshots are published
+synapsis-deck/*
+!synapsis-deck/Synapsis_Pitch_Deck.pdf
+!synapsis-deck/shots/
+synapsis-deck/shots/old-budget-scenario/
+
+# duplicate of synapsis-demo/index.html
+synapsis-demo/building-synapsis.html
