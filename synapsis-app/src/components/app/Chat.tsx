@@ -32,8 +32,14 @@ export function Chat({ cid }: { cid: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cid]);
 
+  const tryHint = c.type === "channel" && S.slug.startsWith("try-");
   return (
     <>
+      {tryHint && (
+        <div className="tryhint">
+          <b>Try it:</b><span>1 · Steer an agent with <span className="men">@</span></span><span>2 · Approve a finding with ✓</span><span>3 · Ask <span className="men">@Coordinator</span> what&apos;s our plan?</span>
+        </div>
+      )}
       <div className="feed" ref={listRef}>
         {msgs.length ? msgs.map((m) => <MsgView key={m.id} m={m} prim={prim} />) : (
           <div className="ev"><span className="l" />{c.type === "channel" ? (c.goal ? "No messages yet · press Split above, or ask @Coordinator to split the goal" : "No messages yet · set a goal with /goal what you're doing · budget HK$50k") : "No messages yet"}<span className="l" /></div>
@@ -101,7 +107,7 @@ function ConflictMsg({ m, prim }: { m: Msg; prim?: string }) {
               <div className={`o ${f.status === "approved" ? "kept" : "lost"}`}>↳ {tn(f)}{f.amount != null && <b>{kmoney(f.amount, cur)}</b>}</div>
             </span>
           ))}
-          <span className="chip ok">✓ {c.resolution || "Resolved"}{c.resolvedBy ? ` · ${nameOf(S, c.resolvedBy)}` : ""}</span>
+          <span className="chip ok">✓ Resolved{c.resolvedBy ? ` by ${nameOf(S, c.resolvedBy)}` : ""}{c.resolution ? ` · ${c.resolution}` : ""}</span>
         </div>
       </div>
     );
@@ -110,7 +116,7 @@ function ConflictMsg({ m, prim }: { m: Msg; prim?: string }) {
       <div className="ic">
         <div className="acts" style={{ marginTop: 0 }}>
           <span className="chip bad">{c.kind === "budget" ? "Over budget" : "Conflict"} with {fs.filter((f) => f.tid !== m.cid).map((f) => `↳ ${tn(f)}`).join(", ")}</span>
-          <button className="lnk" onClick={() => ui.gotoMsg(c.channelId, c.msgIds[0])}>Decided in #{ch?.name}</button>
+          <button className="lnk" onClick={() => ui.gotoMsg(c.channelId, c.msgIds[0])}>{ch?.ownerId ? `${nameOf(S, ch.ownerId)} decides` : "Decided"} in #{ch?.name}</button>
         </div>
       </div>
     );
@@ -140,7 +146,7 @@ function FindingInline({ f, prim }: { f: Finding; prim?: string }) {
     return (
       <div className="ic">
         <div className="row"><div style={{ flex: 1, minWidth: 0 }}><div className="t">{f.text}</div><div className="s">{f.kind} · {nameOf(S, f.author)}</div></div>{amt}</div>
-        <div className="acts"><span className="chip bad">{conf.kind === "budget" ? "Over budget" : "Conflicts"} with {other.join(", ")}</span><button className="lnk" onClick={() => ui.gotoMsg(conf.channelId, conf.msgIds[0])}>Decided in #{(S.conts[conf.channelId] as Channel)?.name}</button></div>
+        <div className="acts"><span className="chip bad">{conf.kind === "budget" ? "Over budget" : "Conflicts"} with {other.join(", ")}</span><button className="lnk" onClick={() => ui.gotoMsg(conf.channelId, conf.msgIds[0])}>{(S.conts[conf.channelId] as Channel)?.ownerId ? `${nameOf(S, (S.conts[conf.channelId] as Channel).ownerId)} decides` : "Decided"} in #{(S.conts[conf.channelId] as Channel)?.name}</button></div>
       </div>
     );
   }

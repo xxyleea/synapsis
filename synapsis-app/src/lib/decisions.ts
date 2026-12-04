@@ -108,3 +108,16 @@ export function kindLabel(i: Item): { text: string; cls: "acc" | "bad" } {
   if (i.kind === "clash") return { text: "Instruction clash", cls: "bad" };
   return { text: i.conflict.kind === "budget" ? "Budget conflict" : "Conflict", cls: "bad" };
 }
+
+export type ThreadStatus = "conflict" | "waiting" | "working" | "done" | "idle";
+/** Live status of a sub-thread, derived from the same data as the badges. */
+export function threadStatus(S: PublicState, items: Item[], tid: string): ThreadStatus {
+  const mine = Object.values(S.findings).filter((f) => f.tid === tid);
+  const ids = new Set(mine.map((f) => f.id));
+  if (Object.values(S.conflicts).some((c) => c.state !== "resolved" && c.findingIds.some((id) => ids.has(id)))) return "conflict";
+  if (items.some((i) => i.cid === tid)) return "waiting";
+  if ((S.typing[tid] || []).length) return "working";
+  if (mine.some((f) => f.status === "approved")) return "done";
+  return "idle";
+}
+export const STATUS_LABEL: Record<ThreadStatus, string> = { conflict: "in conflict", waiting: "waiting on a decision", working: "working", done: "done", idle: "idle" };

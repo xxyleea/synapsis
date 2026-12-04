@@ -39,11 +39,11 @@ export function SplitModal({ cid }: { cid: string }) {
   const ppl = Object.values(S.people).sort((a, b) => a.joinedAt - b.joinedAt);
   const has = (n: string) => threadsOf(S, ch.id).some((t) => t.name === n);
   const first = S.template === "demo" && !has("growth") && !has("pricing")
-    ? [{ name: "growth", task: "growth", owner: S.people.lia ? "lia" : me }, { name: "pricing", task: "pricing", owner: S.people.utku ? "utku" : me }]
-    : [{ name: "", task: "", owner: me }, { name: "", task: "", owner: ppl[1]?.id || me }];
+    ? [{ name: "growth", task: "growth", owner: S.people.lia ? "lia" : me, deadline: "Fri" }, { name: "pricing", task: "pricing", owner: S.people.utku ? "utku" : me, deadline: "Fri" }]
+    : [{ name: "", task: "", owner: me, deadline: "" }, { name: "", task: "", owner: ppl[1]?.id || me, deadline: "" }];
   const [rows, setRows] = useState(first);
   const [busy, setBusy] = useState(false);
-  const set = (i: number, k: "name" | "task" | "owner", v: string) => setRows((r) => r.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+  const set = (i: number, k: "name" | "task" | "owner" | "deadline", v: string) => setRows((r) => r.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   const ready = rows.filter((r) => r.name.trim());
   async function create() {
     setBusy(true);
@@ -58,7 +58,7 @@ export function SplitModal({ cid }: { cid: string }) {
     <Overlay>
       <h2>Split #{ch.name}</h2>
       <div className="mut">Each sub-thread gets an owner and its own agent. The owner approves what the agent proposes.{ch.goal ? ` Goal: ${ch.goal}.` : ""}</div>
-      <div className="srow h"><span>Sub-thread</span><span className="tk">What the agent works on</span><span>Owner</span><span /></div>
+      <div className="srow h"><span>Sub-thread</span><span className="tk">What the agent works on</span><span>Owner</span><span>Due</span><span /></div>
       {rows.map((r, i) => (
         <div key={i} className="srow">
           <input className="inp" value={r.name} placeholder={i === 0 ? "research" : "build"} onChange={(e) => set(i, "name", e.target.value)} autoFocus={i === 0} aria-label="Sub-thread name" />
@@ -66,11 +66,12 @@ export function SplitModal({ cid }: { cid: string }) {
           <select className="inp" value={r.owner} onChange={(e) => set(i, "owner", e.target.value)} aria-label="Owner">
             {ppl.map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === me ? " (you)" : ""}</option>)}
           </select>
+          <input className="inp" value={r.deadline} placeholder="optional" onChange={(e) => set(i, "deadline", e.target.value)} aria-label="Deadline" />
           <button className="rm" onClick={() => setRows((x) => x.filter((_, j) => j !== i))} aria-label="Remove" disabled={rows.length < 2}>×</button>
         </div>
       ))}
       <div style={{ display: "flex", gap: 18, marginTop: 12 }}>
-        {rows.length < 6 && <button className="lnk" onClick={() => setRows((x) => [...x, { name: "", task: "", owner: me }])}>+ Add a sub-thread</button>}
+        {rows.length < 6 && <button className="lnk" onClick={() => setRows((x) => [...x, { name: "", task: "", owner: me, deadline: "" }])}>+ Add a sub-thread</button>}
         <button className="lnk" onClick={() => { ui.setModal(null); ui.api("send", { cid: ch.id, text: "/split" }); ui.toast(`Coordinator is drafting a split in #${ch.name}.`, "info"); ui.go(ch.id); }}>Let Coordinator suggest one</button>
       </div>
       <div className="mf">
@@ -93,7 +94,9 @@ export function MergeModal({ scope }: { scope: string }) {
   const all = ts.flatMap((t) => t.findings.map((id) => S.findings[id])).filter(Boolean) as Finding[];
   const kept = all.filter((f) => f.status === "approved");
   const notKept = all.filter((f) => f.status === "rejected");
-  const open = ui.items.filter((i) => cids.has(i.cid));
+  const openAll = ui.items.filter((i) => cids.has(i.cid));
+  const inConflict = openAll.filter((i) => i.kind !== "finding");
+  const open = openAll.filter((i) => i.kind === "finding");
   const [choice, setChoice] = useState<Record<string, "keep" | "reject" | "later">>({});
   const [back, setBack] = useState<Record<string, boolean>>({});
   const [note, setNote] = useState("");
@@ -112,11 +115,16 @@ export function MergeModal({ scope }: { scope: string }) {
     if (keep.length) await ui.api("approveMany", { fids: keep });
     if (rej.length) await ui.api("rejectMany", { fids: rej });
     const keptN = kept.length + keep.length;
-    const left = open.length - keep.length - rej.length;
+    const left = openAll.length - keep.length - rej.length;
     await ui.api("merged", { scope: label, cid: ch.id, summary: `${keptN} kept, ${notKept.length + rej.length} not kept${left ? `, ${left} still open` : ""}.` });
     setBusy(false);
     ui.setModal({ type: "export" });
     ui.burst(window.innerWidth / 2, window.innerHeight / 2 - 140, 18);
+  }
+  function rerun() {
+    setChoice({});
+    setBack({});
+    ui.toast(`Report re-run · ${kept.length} kept, ${open.length} not decided, ${inConflict.length} in conflict`, "info");
   }
   async function sendBack() {
     setBusy(true);
@@ -133,7 +141,8 @@ export function MergeModal({ scope }: { scope: string }) {
       {kept.length ? kept.map((f) => (
         <div key={f.id} className="mrow"><span className="okc">✓</span><div style={{ flex: 1 }}>{f.text}{f.amount ? ` · ${money(f.amount, ch.caps.currency)}` : ""}<div className="s">{src(f)} · approved by {nameOf(S, f.decidedBy)}</div></div>{tick(f)}</div>
       )) : <div className="mrow mut">Nothing yet</div>}
-      {open.length > 0 && <h5 className="lbl">Still open · {open.length}</h5>}
+      <h5 className="lbl">Not decided · {open.length}</h5>
+      {!open.length && <div className="mrow mut">None</div>}
       {open.map((i) => {
         if (i.kind === "finding" && isMine(i, me)) {
           const f = i.finding;
@@ -159,9 +168,17 @@ export function MergeModal({ scope }: { scope: string }) {
           </div>
         );
       })}
-      <h5 className="lbl">Not kept · {notKept.length}</h5>
+      <h5 className="lbl">Rejected · {notKept.length}</h5>
       {notKept.length ? notKept.map((f) => (
         <div key={f.id} className="mrow"><span className="badc">✕</span><div style={{ flex: 1, color: "var(--mut)" }}>{f.text}<div className="s">{f.reason || "rejected"} · {src(f)}</div></div></div>
+      )) : <div className="mrow mut">None</div>}
+      <h5 className="lbl">In conflict · {inConflict.length}</h5>
+      {inConflict.length ? inConflict.map((i) => (
+        <div key={i.id} className="mrow">
+          <KindChip item={i} />
+          <div style={{ flex: 1 }}>{titleOf(S, i)}<div className="s">{where(S, i.cid)}{isMine(i, me) ? "" : ` · ${nameOf(S, i.deciderId)} decides`}</div></div>
+          <button className="lnk" onClick={() => { ui.setModal(null); ui.go("home"); ui.setPick(i.id); }}>{isMine(i, me) ? "Decide now" : "View"}</button>
+        </div>
       )) : <div className="mrow mut">None</div>}
       {backIds.length > 0 && (
         <div className="rowf" style={{ marginTop: 14 }}>
@@ -170,7 +187,8 @@ export function MergeModal({ scope }: { scope: string }) {
         </div>
       )}
       <div className="mf">
-        <button className="lnk" onClick={() => ui.setModal(null)}>Not now</button>
+        <button className="lnk" onClick={() => ui.setModal(null)}>Skip for now</button>
+        <button className="lnk" onClick={rerun}>Re-run</button>
         <button className="btn lg" disabled={busy} onClick={merge}>Merge &amp; export</button>
       </div>
     </Overlay>

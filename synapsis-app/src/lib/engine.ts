@@ -345,7 +345,7 @@ export async function act(ctx: Ctx, me: string, b: Body): Promise<Record<string,
   switch (b.type) {
     case "send": return send(ctx, me, str("cid"), str("text"));
     case "confirmSplit": return confirmSplit(ctx, me, str("msg"));
-    case "split": return splitNow(ctx, me, str("cid"), (b.items as { name: string; task: string; owner: string }[]) || []);
+    case "split": return splitNow(ctx, me, str("cid"), (b.items as { name: string; task: string; owner: string; deadline?: string }[]) || []);
     case "laterInstr": return mutate(ctx.slug, (s) => { const m = findMsg(s, str("msg")); if (m?.card?.type !== "iconflict" || m.card.state !== "open") return { error: "Already handled." }; m.card.later = true; return { ok: true }; });
     case "cancelSplit": return mutate(ctx.slug, (s) => { const m = findMsg(s, str("msg")); if (m?.card?.state !== "pending") return { error: "Already handled." }; m.card.state = "cancelled"; sys(s, m.cid, `${nameOf(s, me)} cancelled the split.`); return { ok: true }; });
     case "approve": return decide(ctx, me, [str("fid")], "approved");
@@ -438,9 +438,9 @@ async function proposeSplit(ctx: Ctx, me: string, cid: string, m: Msg, arg: stri
 }
 
 /** Split dialog: the person already chose names, tasks and owners, so create the sub-threads right away. */
-async function splitNow(ctx: Ctx, me: string, cid: string, raw: { name: string; task: string; owner: string }[]) {
+async function splitNow(ctx: Ctx, me: string, cid: string, raw: { name: string; task: string; owner: string; deadline?: string }[]) {
   const items = raw
-    .map((it) => ({ name: String(it.name || "").trim().toLowerCase().replace(/[^\w\s-]/g, "").replace(/\s+/g, "-").slice(0, 24), task: String(it.task || it.name || "").trim().slice(0, 80), owner: String(it.owner || me) }))
+    .map((it) => ({ name: String(it.name || "").trim().toLowerCase().replace(/[^\w\s-]/g, "").replace(/\s+/g, "-").slice(0, 24), task: String(it.task || it.name || "").trim().slice(0, 80), owner: String(it.owner || me), deadline: String(it.deadline || "").trim().slice(0, 24) || null }))
     .filter((it) => it.name)
     .slice(0, 6);
   if (!items.length) return { error: "Add at least one sub-thread." };
@@ -457,7 +457,7 @@ async function splitNow(ctx: Ctx, me: string, cid: string, raw: { name: string; 
 async function confirmSplit(ctx: Ctx, me: string, msgId: string) {
   const made = await mutate(ctx.slug, (s) => {
     const m = findMsg(s, msgId);
-    const c = m?.card as (Card & { items: { name: string; task: string; owner: string }[]; state: string; channel: string }) | undefined;
+    const c = m?.card as (Card & { items: { name: string; task: string; owner: string; deadline?: string | null }[]; state: string; channel: string }) | undefined;
     if (!m || !c || c.type !== "split" || c.state !== "pending") return null;
     c.state = "confirmed";
     const out: { tid: string; aid: string }[] = [];
@@ -472,7 +472,7 @@ async function confirmSplit(ctx: Ctx, me: string, msgId: string) {
       const tid = uid(s, "t");
       const aid = uid(s, "a");
       s.agents[aid] = { id: aid, name: `${h} Agent`, handle: h, task: it.task, threadId: tid, ownerId: it.owner, model: null, instructions: "", replyMode: s.template === "demo" && /pricing/.test(it.task) ? "relevant" : "mention", status: "working", instr: {} };
-      s.conts[tid] = { id: tid, type: "thread", channelId: c.channel, name: nm, task: it.task, ownerKind: "person", ownerId: it.owner, status: "working", deadline: null, agents: [aid], people: [it.owner], findings: [], messages: [] };
+      s.conts[tid] = { id: tid, type: "thread", channelId: c.channel, name: nm, task: it.task, ownerKind: "person", ownerId: it.owner, status: "working", deadline: it.deadline || null, agents: [aid], people: [it.owner], findings: [], messages: [] };
       s.threadOrder.push(tid);
       sys(s, tid, `Sub-thread created by ${nameOf(s, me)}. Owner: ${nameOf(s, it.owner)}. Agent: ${h} Agent.`);
       out.push({ tid, aid });

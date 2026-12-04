@@ -97,7 +97,7 @@ export function TopBar({ onSide, onPanel }: { onSide: () => void; onPanel: () =>
     const ch = S.conts[t.channelId] as Channel;
     const spent = Object.values(S.findings).filter((f) => f.tid === t.id && f.status === "approved" && f.tag === "budget").reduce((a, f) => a + (f.amount || 0), 0);
     title = <><span className="dim">↳</span> {t.name}</>;
-    desc = [t.task, `owner ${nameOf(S, t.ownerId)}`, t.agents.map((a) => S.agents[a]?.name).filter(Boolean).join(", "), spent ? `${money(spent, ch?.caps.currency)} approved` : ""].filter(Boolean).join(" · ");
+    desc = [t.task, `owner ${nameOf(S, t.ownerId)}`, t.deadline ? `due ${t.deadline}` : "", t.agents.map((a) => S.agents[a]?.name).filter(Boolean).join(", "), spent ? `${money(spent, ch?.caps.currency)} approved` : ""].filter(Boolean).join(" · ");
   }
 
   return (

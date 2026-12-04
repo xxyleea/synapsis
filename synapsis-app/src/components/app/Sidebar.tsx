@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { Channel, Thread } from "@/lib/types";
-import { countFor, nameOf, threadsOf } from "@/lib/decisions";
+import { STATUS_LABEL, countFor, nameOf, threadStatus, threadsOf } from "@/lib/decisions";
 import { Avatar, Typing, useUI } from "./ui";
 
 export function Sidebar() {
@@ -38,6 +38,7 @@ export function Sidebar() {
     return (
       <button key={cid} className={`it ${sub ? "sub" : ""} ${view === cid ? "on" : ""} ${needsMe ? "unread" : ""}`} onClick={() => ui.go(cid)} title={c.type === "thread" ? (c as Thread).task : (c as Channel).goal}>
         {!sub && <span className="h">#</span>}
+        {sub && (() => { const st = threadStatus(S, items, cid); return <span className={`sdot ${st}`} title={STATUS_LABEL[st]} aria-label={STATUS_LABEL[st]} />; })()}
         <span className="nm">{sub ? "↳ " : ""}{c.name}</span>
         {right}
       </button>
