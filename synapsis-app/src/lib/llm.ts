@@ -41,7 +41,8 @@ export async function ask(key: string | null, model: string | null, system: stri
       },
       body: JSON.stringify({
         model: model || DEFAULT_MODEL,
-        max_tokens: maxTokens,
+        // Headroom for models that reason before answering; the prompts keep replies short.
+        max_tokens: maxTokens + 1000,
         messages: [
           { role: "system", content: system },
           { role: "user", content: user },

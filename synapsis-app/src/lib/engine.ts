@@ -331,7 +331,8 @@ async function testKey(ctx: Ctx, me: string) {
   if (!key) return { error: "Save a key first." };
   const { ids, error } = await listModels(key);
   const model = row!.state.models?.[me] || DEFAULT_MODEL;
-  const r = await ask(key, model, "Reply with the single word OK.", "Ping", 5);
+  // Room to think: reasoning models (e.g. deepseek-v4-flash) spend tokens before they answer.
+  const r = await ask(key, model, "Reply with the single word OK.", "Ping", 400);
   return { ok: true, models: ids, listError: error, model, works: !r.error && r.text !== null, callError: r.error };
 }
 
