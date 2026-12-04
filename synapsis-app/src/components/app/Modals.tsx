@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { Channel, Finding, PublicState, Thread } from "@/lib/types";
 import { approvedBudget, chanOf, isMine, money, nameOf, threadsOf, titleOf, where } from "@/lib/decisions";
 import { KindChip } from "./DecisionCard";
-import { Avatar, hhmm, useUI, type Modal } from "./ui";
+import { childrenOf, descendants, parentOf } from "@/lib/tree";
+import { Avatar, ONLINE_MS, hhmm, useUI, type Modal } from "./ui";
 
 function Overlay({ children, narrow }: { children: React.ReactNode; narrow?: boolean }) {
   const ui = useUI();
@@ -23,11 +24,13 @@ export function Modals({ modal }: { modal: Modal }) {
   if (!modal) return null;
   switch (modal.type) {
     case "split": return <SplitModal cid={modal.cid} />;
+    case "channel": return <ChannelModal />;
     case "merge": return <MergeModal scope={modal.scope} />;
     case "export": return <ExportModal />;
     case "settings": return <SettingsModal />;
     case "handover": return <HandoverModal tid={modal.tid} />;
     case "agent": return <AgentModal aid={modal.aid} />;
+    case "person": return <PersonModal pid={modal.pid} />;
   }
 }
 
@@ -36,10 +39,19 @@ export function SplitModal({ cid }: { cid: string }) {
   const ui = useUI();
   const { S, me } = ui;
   const ch = chanOf(S, cid);
+  const target = S.conts[cid] || ch;
+  const nested = target.type === "thread";
   const ppl = Object.values(S.people).sort((a, b) => a.joinedAt - b.joinedAt);
   const has = (n: string) => threadsOf(S, ch.id).some((t) => t.name === n);
-  const first = S.template === "demo" && !has("growth") && !has("pricing")
+  const first = !nested && S.template === "demo" && !has("growth") && !has("pricing")
     ? [{ name: "growth", task: "growth", owner: S.people.lia ? "lia" : me, deadline: "Fri" }, { name: "pricing", task: "pricing", owner: S.people.utku ? "utku" : me, deadline: "Fri" }, { name: "build", task: "build", owner: S.people.utku ? "utku" : me, deadline: "Fri" }]
+    : !nested && S.template === "build" && threadsOf(S, ch.id).length === 0 && ch.caps.budget
+    ? [
+        { name: "ideation", task: "ideation: the problem, who has it and the idea we build", owner: me, deadline: "Sat 12:00" },
+        { name: "business-model", task: "business model: who pays, how much, and how we test it", owner: me, deadline: "Sat 18:00" },
+        { name: "pitch-deck", task: "pitch deck: the story, slides and demo video for judging", owner: ppl.find((p) => p.id !== me)?.id || me, deadline: "Sun 10:00" },
+        { name: "build", task: "build: the working prototype we demo on stage", owner: ppl.find((p) => p.id !== me)?.id || me, deadline: "Sun 10:00" },
+      ]
     : [{ name: "", task: "", owner: me, deadline: "" }, { name: "", task: "", owner: ppl[1]?.id || me, deadline: "" }];
   const [rows, setRows] = useState(first);
   const [busy, setBusy] = useState(false);
@@ -47,7 +59,7 @@ export function SplitModal({ cid }: { cid: string }) {
   const ready = rows.filter((r) => r.name.trim());
   async function create() {
     setBusy(true);
-    const r = await ui.api("split", { cid: ch.id, items: ready.map((x) => ({ ...x, task: x.task.trim() || x.name })) });
+    const r = await ui.api("split", { cid: target.id, items: ready.map((x) => ({ ...x, task: x.task.trim() || x.name })) });
     setBusy(false);
     if (r.ok) {
       ui.setModal(null);
@@ -56,8 +68,10 @@ export function SplitModal({ cid }: { cid: string }) {
   }
   return (
     <Overlay>
-      <h2>Split #{ch.name}</h2>
-      <div className="mut">Each sub-thread gets an owner and its own agent. The owner approves what the agent proposes.{ch.goal ? ` Goal: ${ch.goal}.` : ""}</div>
+      <h2>Split {nested ? `↳ ${target.name}` : `#${ch.name}`}</h2>
+      <div className="mut">{nested
+        ? `Each new sub-thread sits under ↳ ${target.name}, with its own owner and agent. They read ↳ ${target.name}'s decisions and the channel's; what they decide stays with them and doesn't reach their siblings.`
+        : `Each sub-thread gets an owner and its own agent. The owner approves what the agent proposes.${ch.goal ? ` Goal: ${ch.goal}.` : ""}`}</div>
       <div className="srow h"><span>Sub-thread</span><span className="tk">What the agent works on</span><span>Owner</span><span>Due</span><span /></div>
       {rows.map((r, i) => (
         <div key={i} className="srow">
@@ -72,11 +86,37 @@ export function SplitModal({ cid }: { cid: string }) {
       ))}
       <div style={{ display: "flex", gap: 18, marginTop: 12 }}>
         {rows.length < 6 && <button className="lnk" onClick={() => setRows((x) => [...x, { name: "", task: "", owner: me, deadline: "" }])}>+ Add a sub-thread</button>}
-        <button className="lnk" onClick={() => { ui.setModal(null); ui.api("send", { cid: ch.id, text: "/split" }); ui.toast(`Coordinator is drafting a split in #${ch.name}.`, "info"); ui.go(ch.id); }}>Let Coordinator suggest one</button>
+        <button className="lnk" onClick={() => { ui.setModal(null); ui.api("send", { cid: target.id, text: "/split" }); ui.toast(`Coordinator is drafting a split in ${nested ? "↳ " : "#"}${target.name}.`, "info"); ui.go(target.id); }}>Let Coordinator suggest one</button>
       </div>
       <div className="mf">
         <button className="lnk" onClick={() => ui.setModal(null)}>Cancel</button>
         <button className="btn lg" disabled={!ready.length || busy} onClick={create}>Create {ready.length || ""} sub-thread{ready.length === 1 ? "" : "s"}</button>
+      </div>
+    </Overlay>
+  );
+}
+
+// ------------------------------------------------------------------ new channel
+export function ChannelModal() {
+  const ui = useUI();
+  const [name, setName] = useState("");
+  const [goal, setGoal] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function create() {
+    setBusy(true);
+    const r = await ui.api("createChannel", { name, goal });
+    setBusy(false);
+    if (r.ok && typeof r.id === "string") { ui.setModal(null); ui.go(r.id); ui.toast(`#${name.trim().toLowerCase().replace(/\s+/g, "-")} is ready. Split it when you are.`); }
+  }
+  return (
+    <Overlay>
+      <h2>New channel</h2>
+      <div className="mut">A top-level space with its own goal and owner (you). Split it into sub-threads, and those into smaller ones.</div>
+      <label className="fld">Name<input className="inp" value={name} placeholder="e.g. fundraising" autoFocus onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && name.trim()) create(); }} /></label>
+      <label className="fld">Goal (optional)<input className="inp" value={goal} placeholder="e.g. Raise a pre-seed round · budget HK$20k" onChange={(e) => setGoal(e.target.value)} /></label>
+      <div className="mf">
+        <button className="lnk" onClick={() => ui.setModal(null)}>Cancel</button>
+        <button className="btn lg" disabled={!name.trim() || busy} onClick={create}>Create channel</button>
       </div>
     </Overlay>
   );
@@ -89,7 +129,11 @@ export function MergeModal({ scope }: { scope: string }) {
   const target = S.conts[scope] || threadsOf(S).find((t) => t.name.toLowerCase() === scope.toLowerCase()) || S.conts[S.channelOrder[0]];
   const isThread = target.type === "thread";
   const ch = chanOf(S, target.id);
-  const ts = isThread ? [target as Thread] : threadsOf(S, target.id);
+  const hasKids = childrenOf(S, target.id).length > 0;
+  // a chat with sub-threads gathers them into itself; a leaf sub-thread folds into its parent
+  const into = isThread && !hasKids ? parentOf(S, target.id) || ch.id : target.id;
+  const ts = isThread && !hasKids ? [target as Thread] : descendants(S, target.id);
+  const intoLabel = (S.conts[into]?.type === "thread" ? "↳ " : "#") + (S.conts[into]?.name || ch.name);
   const cids = new Set([target.id, ...ts.map((t) => t.id)]);
   const all = ts.flatMap((t) => t.findings.map((id) => S.findings[id])).filter(Boolean) as Finding[];
   const kept = all.filter((f) => f.status === "approved");
@@ -116,9 +160,11 @@ export function MergeModal({ scope }: { scope: string }) {
     if (rej.length) await ui.api("rejectMany", { fids: rej });
     const keptN = kept.length + keep.length;
     const left = openAll.length - keep.length - rej.length;
-    await ui.api("merged", { scope: label, cid: ch.id, summary: `${keptN} kept, ${notKept.length + rej.length} not kept${left ? `, ${left} still open` : ""}.` });
+    await ui.api("merged", { scope: label, cid: into, tids: ts.filter((t) => !backIds.some((id) => S.findings[id]?.tid === t.id)).map((t) => t.id), summary: `${keptN} kept, ${notKept.length + rej.length} not kept${left ? `, ${left} still open` : ""}.` });
     setBusy(false);
-    ui.setModal({ type: "export" });
+    ui.setModal(null);
+    ui.go(into);
+    ui.toast(`Merged into ${intoLabel} · ${keptN} decision${keptN === 1 ? "" : "s"} kept`);
     ui.burst(window.innerWidth / 2, window.innerHeight / 2 - 140, 18);
   }
   function rerun() {
@@ -189,7 +235,8 @@ export function MergeModal({ scope }: { scope: string }) {
       <div className="mf">
         <button className="lnk" onClick={() => ui.setModal(null)}>Skip for now</button>
         <button className="lnk" onClick={rerun}>Re-run</button>
-        <button className="btn lg" disabled={busy} onClick={merge}>Merge &amp; export</button>
+        <button className="lnk" onClick={() => ui.setModal({ type: "export" })}>Export only</button>
+        <button className="btn lg" disabled={busy} onClick={merge}>Merge into {intoLabel}</button>
       </div>
     </Overlay>
   );
@@ -253,9 +300,9 @@ export function SettingsModal() {
 
       <div className="card2">
         <h4>Your AI key</h4>
-        <div className="mut" style={{ fontSize: 13 }}>Paste an OpenRouter key. Agents you own run on it. It stays on the server and other members never see it. {S.keys[me] ? <b className="okc">You have a key saved.</b> : S.mode.serverKey ? "Without one, your agents use this server's key." : "Without one, agents use scripted replies."}</div>
+        <div className="mut" style={{ fontSize: 13 }}>Paste an aicodewith.ai key. Agents you own run on it. It stays on the server and other members never see it. {S.keys[me] ? <b className="okc">You have a key saved.</b> : S.mode.serverKey ? "Without one, your agents use this server's key." : "Without one, agents use scripted replies."}</div>
         <div className="rowf" style={{ marginTop: 10 }}>
-          <input className="inp" type="password" placeholder="sk-or-…" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" aria-label="OpenRouter key" />
+          <input className="inp" type="password" placeholder="sk-…" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" aria-label="aicodewith.ai key" />
           <button className="btn ghost" disabled={!key && !S.keys[me]} onClick={async () => { const r = await ui.api("saveKey", { key }); if (r.ok) { ui.toast(key ? "Key saved." : "Key removed.", "info"); setKey(""); } }}>{key ? "Save key" : "Remove key"}</button>
         </div>
       </div>
@@ -265,7 +312,7 @@ export function SettingsModal() {
         <div className="mut" style={{ fontSize: 13 }}>It starts from the team&apos;s approved decisions only, and runs on your key.</div>
         <label className="fld">Name<input className="inp" value={ag.name} onChange={(e) => setAg({ ...ag, name: e.target.value })} placeholder="Pitch" /></label>
         <label className="fld">What it works on<input className="inp" value={ag.task} onChange={(e) => setAg({ ...ag, task: e.target.value })} placeholder="writing the 5-minute pitch" /></label>
-        <label className="fld">Model <span className="h">OpenRouter id, optional</span><input className="inp" value={ag.model} onChange={(e) => setAg({ ...ag, model: e.target.value })} placeholder={S.mode.defaultModel} /></label>
+        <label className="fld">Model <span className="h">aicodewith.ai model id, optional</span><input className="inp" value={ag.model} onChange={(e) => setAg({ ...ag, model: e.target.value })} placeholder={S.mode.defaultModel} /></label>
         <label className="fld">Instructions<textarea className="inp" value={ag.instructions} onChange={(e) => setAg({ ...ag, instructions: e.target.value })} placeholder="Be concise. Tie ideas to the budget." /></label>
         <label className="fld">Replies<select className="inp" value={ag.replyMode} onChange={(e) => setAg({ ...ag, replyMode: e.target.value })}><option value="mention">Only when @mentioned</option><option value="relevant">Joins in when relevant</option></select></label>
         <div style={{ marginTop: 14 }}>
@@ -286,7 +333,7 @@ export function SettingsModal() {
         </dl>
       </div>
 
-      {S.template === "demo" && (
+      {S.template !== "blank" && (
         <div className="card2">
           <h4>Demo server</h4>
           <div className="mut" style={{ fontSize: 13 }}>Clears messages, sub-threads and decisions. People and keys stay.</div>
@@ -325,6 +372,36 @@ export function HandoverModal({ tid }: { tid: string }) {
 }
 
 // ------------------------------------------------------------------ agent profile
+export function PersonModal({ pid }: { pid: string }) {
+  const ui = useUI();
+  const { S } = ui;
+  const [now] = useState(() => Date.now());
+  const p = S.people[pid];
+  if (!p) return null;
+  const online = pid === ui.me || now - p.lastSeen < ONLINE_MS;
+  const owns = Object.values(S.conts).filter((c) => c.ownerId === pid);
+  const agents = Object.values(S.agents).filter((a) => a.ownerId === pid);
+  const decided = Object.values(S.findings).filter((f) => f.decidedBy === pid && f.status === "approved").slice(-5).reverse();
+  const go = (cid: string) => { ui.setModal(null); ui.go(cid); };
+  return (
+    <Overlay narrow>
+      <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
+        <Avatar id={pid} size="lg" online={online} />
+        <div><h2 style={{ margin: 0 }}>{p.name}{pid === ui.me && <span className="dim" style={{ fontWeight: 500, fontSize: 15 }}> (you)</span>}</h2><div className="mut" style={{ fontSize: 13 }}>@{p.handle} · {online ? "Online" : "Offline · gets a catch-up on return"}</div></div>
+      </div>
+      <dl className="kv">
+        <dt>Role</dt><dd>{p.role ? p.role[0].toUpperCase() + p.role.slice(1) : "Not set"}</dd>
+        <dt>Owns</dt><dd>{owns.length ? owns.map((c, i) => <span key={c.id}>{i > 0 && ", "}<button className="lnk" onClick={() => go(c.id)}>{where(S, c.id)}</button></span>) : "Nothing yet"}</dd>
+        <dt>Their agents</dt><dd>{agents.length ? agents.map((a) => a.name).join(", ") : "None"}</dd>
+        <dt>AI key</dt><dd>{S.keys[pid] ? "Own aicodewith.ai key" : "Uses the server's"}</dd>
+        <dt>Joined</dt><dd>{hhmm(p.joinedAt)}</dd>
+        <dt>Approved</dt><dd>{decided.length ? <ul style={{ margin: 0, paddingLeft: 16 }}>{decided.map((f) => <li key={f.id}>{f.text}</li>)}</ul> : "No decisions yet"}</dd>
+      </dl>
+      <div className="mf"><button className="btn ghost" onClick={() => ui.setModal(null)}>Close</button></div>
+    </Overlay>
+  );
+}
+
 export function AgentModal({ aid }: { aid: string }) {
   const ui = useUI();
   const { S } = ui;
@@ -341,14 +418,14 @@ export function AgentModal({ aid }: { aid: string }) {
       <dl className="kv">
         <dt>Works on</dt><dd>{a.task}</dd>
         <dt>Status</dt><dd>{a.status === "paused" ? <span className="badc">paused · waiting for a choice</span> : a.status}</dd>
-        <dt>Key</dt><dd>{a.ownerId ? `${nameOf(S, a.ownerId)}'s ${S.keys[a.ownerId] ? "OpenRouter key" : "agent · server key"}` : "Server key"}</dd>
+        <dt>Key</dt><dd>{a.ownerId ? `${nameOf(S, a.ownerId)}'s ${S.keys[a.ownerId] ? "aicodewith.ai key" : "agent · server key"}` : "Server key"}</dd>
         <dt>Model</dt><dd className="mono" style={{ fontSize: 12 }}>{a.model || `${S.mode.defaultModel} (default)`}</dd>
         {a.instructions && <><dt>Instructions</dt><dd>{a.instructions}</dd></>}
         <dt>Memory</dt><dd>Every approved decision. Other sub-threads&apos; drafts, marked unapproved.</dd>
         <dt>Usage</dt><dd>{u ? `${u.tokens.toLocaleString("en-US")} tokens · ${u.calls} calls` : "No model calls yet"}</dd>
       </dl>
       <div className="card2" style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <div style={{ flex: 1 }}><b style={{ fontSize: 13 }}>{on ? "Joins in" : "On @mention"}</b><div className="mut" style={{ fontSize: 12 }}>{on ? "Speaks up when a decision changes its work." : "Reads along and replies only when asked."}</div></div>
+        <div style={{ flex: 1 }}><b style={{ fontSize: 13 }}>{on ? "Joins in" : "On @mention"}</b><div className="mut" style={{ fontSize: 12 }}>{on ? "Replies to every message in its sub-thread, no @ needed." : "Reads along and replies only when asked."}</div></div>
         <button className={`sw ${on ? "on" : ""}`} aria-label="Toggle replies" onClick={() => ui.api("setReply", { aid, mode: on ? "mention" : "relevant" })} />
       </div>
       <div className="mf"><button className="btn ghost" onClick={() => ui.setModal(null)}>Close</button></div>

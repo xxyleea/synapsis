@@ -22,11 +22,11 @@ function coordinator(): Agent {
 }
 
 /** A new server. The demo template has Lia and Utku and the campus-app goal set. */
-export function newServer(slug: string, template: "demo" | "blank", name?: string): ServerState {
+export function newServer(slug: string, template: "demo" | "blank" | "build", name?: string): ServerState {
   const now = Date.now();
   const s: ServerState = {
     slug,
-    name: name || (template === "demo" ? "Campus App Team" : "New team"),
+    name: name || (template === "demo" ? "Campus App Team" : template === "build" ? "Hackathon team" : "New team"),
     template,
     createdAt: now,
     seq: 0,
@@ -63,13 +63,27 @@ export function newServer(slug: string, template: "demo" | "blank", name?: strin
 
 // Fixed first findings for the demo, so the budget conflict happens every time.
 // Everything after these is generated live (or scripted when there's no key).
-export const FIXTURES: Record<string, { kind: "Recommendation" | "Decision"; text: string; tag: string | null; amount: number | null }[]> = {
+export const FIXTURES: Record<string, { kind: "Recommendation" | "Decision"; text: string; tag: string | null; amount: number | null; suggest?: { verdict: "keep" | "reject"; why: string } }[]> = {
   growth: [
     { kind: "Recommendation", text: "Campus ambassadors at HKU, CUHK and HKUST to drive the first sign-ups", tag: "budget", amount: 35000 },
     { kind: "Recommendation", text: "Run a launch event in week 2 with student societies", tag: null, amount: null },
     { kind: "Recommendation", text: "Referral codes so ambassadors can track who they bring in", tag: "referrals", amount: null },
   ],
   pricing: [{ kind: "Recommendation", text: "First-month 50% discount campaign for all new users", tag: "budget", amount: 25000 }],
+};
+
+// The hackathon template ("build"): starts empty like a blank server, but a sub-thread about the
+// business model or the pitch deck opens with fixed findings, so a budget conflict shows up every
+// time on a HK$5k budget (3,000 + 2,800). Everything else comes from the live model.
+export const BUILD_FIXTURES: typeof FIXTURES = {
+  business: [
+    { kind: "Recommendation", text: "Spend on a landing page and Instagram ads to test the waitlist before demo day", tag: "budget", amount: 3000 },
+    { kind: "Recommendation", text: "Freemium: free for one team, HK$80 per seat a month for live agents and export", tag: null, amount: null },
+  ],
+  pitch: [
+    { kind: "Recommendation", text: "Hire a freelance designer for the pitch deck and a 90-second demo video", tag: "budget", amount: 2800, suggest: { verdict: "reject", why: "Utku can make the deck; spend on validation instead" } },
+    { kind: "Recommendation", text: "Open the deck on the pain: teams lose decisions between chats, docs and AI tools", tag: null, amount: null },
+  ],
 };
 
 /** The scripted Code Agent's change once the student pricing decision is approved (demo template). */

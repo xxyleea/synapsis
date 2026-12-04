@@ -4,6 +4,7 @@ import type { Card, Channel, Finding, Msg, PRCard, PublicState, Thread } from "@
 import { chatPrimary, kmoney, money, nameOf, where, type ClashCard, type Item } from "@/lib/decisions";
 import { DecisionCard } from "./DecisionCard";
 import { CodeCard } from "./CodeCard";
+import { parentOf } from "@/lib/tree";
 import { Avatar, COMMANDS, Fmt, Typing, hhmm, useUI } from "./ui";
 
 function findMsg(S: PublicState, id: string) {
@@ -21,15 +22,33 @@ export function Chat({ cid }: { cid: string }) {
   const listRef = useRef<HTMLDivElement>(null);
   const msgs = c.messages.filter((m) => !m.visibleTo || m.visibleTo === me);
   const count = msgs.length;
+  const lastType = msgs[count - 1]?.card?.type;
   const typing = (S.typing[cid] || []).filter((x) => S.agents[x] || S.people[x]);
   const prim = chatPrimary(ui.items, cid);
 
+  // Follow new messages while the reader is at the bottom, measured before the update (a tall
+  // new card would otherwise push them past any threshold). Your own messages always scroll.
+  const stick = useRef(true);
+  const lastAuthor = msgs[count - 1]?.author;
   useEffect(() => {
     const el = listRef.current;
-    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 260) el.scrollTop = el.scrollHeight;
-  }, [count, typing.length]);
+    if (!el) return;
+    const on = () => { stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120; };
+    el.addEventListener("scroll", on, { passive: true });
+    // Cards can grow after they land (findings fill in, a card expands): keep the bottom in view.
+    const ro = new ResizeObserver(() => { if (stick.current) el.scrollTop = el.scrollHeight; });
+    const watch = () => { ro.disconnect(); Array.from(el.children).forEach((c) => ro.observe(c)); };
+    const mo = new MutationObserver(watch);
+    mo.observe(el, { childList: true });
+    watch();
+    return () => { el.removeEventListener("scroll", on); ro.disconnect(); mo.disconnect(); };
+  }, []);
   useEffect(() => {
-    if (listRef.current && !ui.flash) listRef.current.scrollTop = listRef.current.scrollHeight;
+    const el = listRef.current;
+    if (el && (stick.current || lastAuthor === me || lastType === "merged")) { el.scrollTop = el.scrollHeight; stick.current = true; }
+  }, [count, typing.length, lastType, lastAuthor, me]);
+  useEffect(() => {
+    if (listRef.current && !ui.flash) { listRef.current.scrollTop = listRef.current.scrollHeight; stick.current = true; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cid]);
 
@@ -46,6 +65,12 @@ export function Chat({ cid }: { cid: string }) {
           <div className="ev"><span className="l" />{c.type === "channel" ? (c.goal ? "No messages yet · press Split above, or ask @Coordinator to split the goal" : "No messages yet · set a goal with /goal what you're doing · budget HK$50k") : "No messages yet"}<span className="l" /></div>
         )}
       </div>
+      {c.type === "thread" && (c as Thread).merged && (
+        <div className="mergedbar">
+          <span>Merged into <button className="lnk" onClick={() => ui.gotoMsg(parentOf(S, c.id) || (c as Thread).channelId, (c as Thread).merged!.msg)}>{where(S, parentOf(S, c.id) || (c as Thread).channelId)}</button> by {nameOf(S, (c as Thread).merged!.by)}. Its decisions are in team memory.</span>
+          <button className="btn sm ghost" onClick={() => ui.api("reopen", { tid: c.id })}>Reopen</button>
+        </div>
+      )}
       <div className="typingrow">{typing.length ? <>{typing.map((x) => nameOf(S, x)).join(", ")} {typing.length > 1 ? "are" : "is"} typing <Typing /></> : null}</div>
       <Composer cid={cid} />
     </>
@@ -126,7 +151,7 @@ function ConflictMsg({ m, prim }: { m: Msg; prim?: string }) {
   } else card = item ? <DecisionCard item={item} size="inline" primary={prim === item.id} /> : null;
   return (
     <div className={`m${ui.flash === m.id ? " flash" : ""}`} data-mid={m.id}>
-      <div className="av lg ai" style={{ background: "linear-gradient(135deg,#ff9a55,#ff5e3a)", border: 0 }}>!</div>
+      <div className="av lg ai" style={{ background: "var(--badS)", color: "var(--bad)", border: 0 }}>!</div>
       <div className="b">
         <div className="hd"><b>Synapsis</b><span className="tag">AUTO</span><span className="tm">{hhmm(m.at)}</span></div>
         <p>{text}</p>
@@ -218,6 +243,26 @@ function CardView({ m, card, prim }: { m: Msg; card: Card; prim?: string }) {
             const f = S.findings[id];
             return <li key={id} style={f.status !== "approved" ? { textDecoration: "line-through", color: "var(--dim)" } : undefined}>{f.text}{f.amount ? ` · ${money(f.amount)}` : ""}<span className="src" onClick={() => ui.gotoMsg(f.tid, f.msg)}>{where(S, f.tid)} · approved by {nameOf(S, f.decidedBy)}{f.shipped ? <> · <span style={{ color: "var(--acc)" }}>shipped in {f.shipped}</span></> : null}</span></li>;
           })}</ol>
+        </div>
+      );
+    }
+    case "merged": {
+      const groups = (card.groups as { tid: string; kept: string[]; open: number }[]).filter((g) => S.conts[g.tid]);
+      return (
+        <div className="ic mergedc">
+          <div className="head"><span className="chip">Merged</span>{groups.length} sub-thread{groups.length === 1 ? "" : "s"} folded in here. Their decisions are in team memory.</div>
+          {groups.map((g) => {
+            const t = S.conts[g.tid] as Thread;
+            return (
+              <div key={g.tid} className="mg">
+                <button className="src" onClick={() => ui.go(g.tid)}>↳ {t.name} · {nameOf(S, t.ownerId)}{t.merged ? "" : " · reopened"}</button>
+                <ul>{g.kept.filter((id) => S.findings[id]).map((id) => { const f = S.findings[id]; return <li key={id}>{f.text}{f.amount ? ` · ${money(f.amount)}` : ""}{f.shipped ? <span className="dim"> · shipped in {f.shipped}</span> : null}</li>; })}</ul>
+                {!g.kept.length && <div className="dim">No decisions kept.</div>}
+                {g.open > 0 && <div className="dim">{g.open} not decided, still in the sub-thread</div>}
+              </div>
+            );
+          })}
+          <button className="lnk" onClick={() => ui.setModal({ type: "export" })}>Export as Markdown ↓</button>
         </div>
       );
     }

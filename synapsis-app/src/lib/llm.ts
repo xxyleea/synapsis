@@ -1,9 +1,10 @@
-// Model calls go through OpenRouter (any model, bring your own key).
+// Model calls go through aicodewith.ai (OpenAI-compatible, bring your own key).
 // No key, a failed call or the per-server cap reached -> returns null and agents use scripted text.
 
-export const DEFAULT_MODEL = process.env.OPENROUTER_MODEL || "anthropic/claude-sonnet-4.5";
+export const DEFAULT_MODEL = process.env.AICODEWITH_MODEL || "claude-sonnet-5-5";
 export const CALL_CAP = Number(process.env.SYNAPSIS_MAX_CALLS || 150);
-const SERVER_KEY = process.env.OPENROUTER_API_KEY || "";
+const SERVER_KEY = process.env.AICODEWITH_API_KEY || "";
+const BASE_URL = (process.env.AICODEWITH_BASE_URL || "https://api.aicodewith.ai/v1").replace(/\/$/, "");
 export const hasServerKey = !!SERVER_KEY && !SERVER_KEY.includes("YOUR_");
 
 export interface AskResult {
@@ -13,19 +14,30 @@ export interface AskResult {
   error: string | null;
 }
 
+// A public link: cap model calls across every server on this instance, per UTC day.
+const DAILY_CAP = Number(process.env.SYNAPSIS_DAILY_MAX_CALLS || 2000);
+let day = "", today = 0;
+function spend(): boolean {
+  const d = new Date().toISOString().slice(0, 10);
+  if (d !== day) { day = d; today = 0; }
+  if (today >= DAILY_CAP) return false;
+  today++;
+  return true;
+}
+
 export async function ask(key: string | null, model: string | null, system: string, user: string, maxTokens = 600): Promise<AskResult> {
   const k = key || (hasServerKey ? SERVER_KEY : null);
   if (!k) return { text: null, tokens: 0, cost: 0, error: null };
+  if (!spend()) return { text: null, tokens: 0, cost: 0, error: k ? "Daily limit for this demo reached; agents use scripted replies until tomorrow." : null };
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 25_000);
-    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    const res = await fetch(`${BASE_URL}/chat/completions`, {
       method: "POST",
       signal: ctrl.signal,
       headers: {
         authorization: `Bearer ${k}`,
         "content-type": "application/json",
-        "x-title": "Synapsis",
       },
       body: JSON.stringify({
         model: model || DEFAULT_MODEL,
@@ -34,7 +46,6 @@ export async function ask(key: string | null, model: string | null, system: stri
           { role: "system", content: system },
           { role: "user", content: user },
         ],
-        usage: { include: true },
       }),
     });
     clearTimeout(timer);

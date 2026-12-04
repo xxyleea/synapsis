@@ -1,0 +1,28 @@
+# Public Synapsis app (synapsis-app/). Render reads this as a Blueprint.
+# The API key is entered in the Render dashboard (sync: false), never committed.
+services:
+  - type: web
+    name: synapsis
+    runtime: node
+    region: singapore
+    plan: free
+    rootDir: synapsis-app
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    autoDeploy: true
+    branch: synapsis-app-ui
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: AICODEWITH_API_KEY
+        sync: false
+      - key: AICODEWITH_MODEL
+        value: claude-sonnet-5-5
+      - key: AICODEWITH_BASE_URL
+        value: https://api.aicodewith.ai/v1
+      # per server, and across every server per day
+      - key: SYNAPSIS_MAX_CALLS
+        value: "150"
+      - key: SYNAPSIS_DAILY_MAX_CALLS
+        value: "2000"

@@ -2,7 +2,8 @@
 // Pure state changes happen inside `mutate`; model calls happen between mutations.
 import { mutate, load, create, storageMode } from "./store";
 import { ask, parseJSON, CALL_CAP, DEFAULT_MODEL, hasServerKey } from "./llm";
-import { newServer, person, FIXTURES, PR_FIXTURE } from "./seed";
+import { newServer, person, FIXTURES, BUILD_FIXTURES, PR_FIXTURE } from "./seed";
+import { ancestors, contextIds, descendants, parentOf } from "./tree";
 import type { Agent, Card, Channel, Conflict, Finding, FindingKind, FindingStatus, Msg, PublicState, ServerState, Thread, PRCard } from "./types";
 
 // ------------------------------------------------------------------ context
@@ -87,13 +88,20 @@ function approvedBudget(s: ServerState, channelId: string, exceptAuthor?: string
     .reduce((a, f) => a + (f.amount || 0), 0);
 }
 
-function suggestFor(s: ServerState, channelId: string, tag: string | null, amount: number | null) {
+const words = (t: string) => new Set(t.toLowerCase().match(/[a-z0-9]{4,}/g) || []);
+function suggestFor(s: ServerState, channelId: string, tag: string | null, amount: number | null, text = "", kind = "") {
   const ch = s.conts[channelId] as Channel;
   if (tag === "budget" && amount && ch.caps.budget) {
     const after = approvedBudget(s, channelId) + amount;
     if (after > ch.caps.budget) return { verdict: "reject" as const, why: `over budget: approved spend would reach ${money(after, ch.caps.currency)} of ${money(ch.caps.budget, ch.caps.currency)}` };
     return { verdict: "keep" as const, why: `fits the budget; ${money(ch.caps.budget - after, ch.caps.currency)} left after this` };
   }
+  const w = words(text);
+  const dup = Object.values(s.findings).find((f) => f.channelId === channelId && f.status === "approved" && (() => { const o = words(f.text); let n = 0; w.forEach((x) => o.has(x) && n++); return w.size > 2 && n / w.size >= 0.6; })());
+  if (dup) return { verdict: "reject" as const, why: `repeats an approved decision: "${dup.text.slice(0, 60)}"` };
+  if (kind === "Open question" || kind === "Note") return null;
+  if (text.split(/\s+/).length < 6) return { verdict: "reject" as const, why: "too vague to act on yet" };
+  if (kind === "Risk") return { verdict: "keep" as const, why: "worth tracking before the deadline" };
   return { verdict: "keep" as const, why: "no clash with approved decisions" };
 }
 
@@ -107,7 +115,7 @@ interface FindingIn {
 function cleanFinding(f: FindingIn | null | undefined): FindingIn | null {
   if (!f || !f.text) return null;
   const tag = f.tag ? String(f.tag).toLowerCase() : null;
-  const amount = f.amount != null && !isNaN(Number(f.amount)) ? Math.round(Number(f.amount)) : null;
+  const amount = f.amount != null && !isNaN(Number(f.amount)) && Number(f.amount) > 0 ? Math.round(Number(f.amount)) : null;
   return {
     kind: KINDS.includes(f.kind as FindingKind) ? f.kind : "Recommendation",
     text: String(f.text).slice(0, 240),
@@ -131,7 +139,7 @@ function addFinding(s: ServerState, tid: string, author: string, msgId: string, 
     tag: f.tag ?? null,
     amount: f.amount ?? null,
     status: "draft",
-    suggest: (f.suggest as Finding["suggest"]) || suggestFor(s, t.channelId, f.tag ?? null, f.amount ?? null),
+    suggest: (f.suggest as Finding["suggest"]) || suggestFor(s, t.channelId, f.tag ?? null, f.amount ?? null, f.text || "", f.kind || ""),
     decidedBy: null,
     decidedAt: null,
     reason: null,
@@ -191,7 +199,7 @@ function runRules(s: ServerState, channelId: string, actor?: string) {
 const TOPICS = [
   { tag: "deck style", opts: [["neon green", /neon|green|lime/i], ["monochrome", /monochrome|black and white|grey|gray/i]] },
   { tag: "pricing style", opts: [["aggressive discounts", /aggressive|discount/i], ["premium pricing", /premium|keep prices/i]] },
-  { tag: "database", opts: [["Postgres", /postgres/i], ["SQLite", /sqlite/i], ["Firebase", /firebase/i]] },
+  { tag: "database", opts: [["Supabase", /supabase/i], ["Postgres", /postgres/i], ["SQLite", /sqlite/i], ["Firebase", /firebase/i]] },
   { tag: "login", opts: [["skip login", /skip login|no login/i], ["keep login", /keep login|add login/i]] },
 ] as const;
 function topics(text: string) {
@@ -226,23 +234,38 @@ async function callModel(ctx: Ctx, a: Agent | null, system: string, user: string
   return r.text;
 }
 
-function approvedText(s: ServerState, channelId?: string) {
-  const d = Object.values(s.findings).filter((f) => f.status === "approved" && (!channelId || f.channelId === channelId));
+/** Approved decisions an agent reads: all of them, or only those in one chat's context (itself, parents, children; never siblings). */
+function approvedText(s: ServerState, ctxIds?: Set<string>) {
+  const d = Object.values(s.findings).filter((f) => f.status === "approved" && (!ctxIds || ctxIds.has(f.tid)));
   return d.length ? d.map((f) => `- [${f.kind}] ${f.text}${f.amount ? ` (${money(f.amount)})` : ""} (approved by ${nameOf(s, f.decidedBy)})`).join("\n") : "(nothing approved yet)";
 }
-function draftsText(s: ServerState, channelId: string) {
-  const d = Object.values(s.findings).filter((f) => f.channelId === channelId && (f.status === "draft" || f.status === "skipped"));
+function draftsText(s: ServerState, channelId: string, ctxIds?: Set<string>) {
+  const d = Object.values(s.findings).filter((f) => f.channelId === channelId && (!ctxIds || ctxIds.has(f.tid)) && (f.status === "draft" || f.status === "skipped"));
   return d.length ? d.map((f) => `- UNAPPROVED [${(s.conts[f.tid] as Thread).name}] ${f.text}${f.amount ? ` (${money(f.amount)})` : ""}`).join("\n") : "(none)";
+}
+/** Shared files and notes, capped so a big upload can't crowd out the rest of the context. */
+function filesText(s: ServerState, ctxIds?: Set<string>) {
+  const fs = Object.values(s.files || {}).filter((f) => !f.outdated && (!f.scope || !ctxIds || ctxIds.has(f.scope))).sort((a, b) => a.at - b.at);
+  if (!fs.length) return "";
+  let left = 14000;
+  const parts = fs.map((f) => {
+    const t = f.text.slice(0, Math.max(0, Math.min(5000, left)));
+    left -= t.length;
+    return `### ${f.name} (added by ${nameOf(s, f.addedBy)})\n${t}${t.length < f.text.length ? "\n[…cut]" : ""}`;
+  });
+  return `\nTEAM FILES AND NOTES (shared context, treat as reference):\n${parts.join("\n\n")}`;
 }
 function recent(s: ServerState, cid: string, n = 12) {
   return s.conts[cid].messages.filter((m) => m.atype !== "system" && !m.visibleTo).slice(-n).map((m) => `${nameOf(s, m.author)}: ${m.text}`).join("\n");
 }
 function agentSystem(s: ServerState, a: Agent) {
+  // An agent in a sub-thread reads its own chat, its parents and its children; agents outside threads read everything.
+  const ctx = a.threadId && s.conts[a.threadId] ? contextIds(s, a.threadId) : undefined;
   const ch = a.threadId ? chanOf(s, a.threadId) : (s.conts[s.channelOrder[0]] as Channel);
   return `You are ${a.name}, an AI agent in Synapsis, a live room where a team of people and AI agents work together. ${a.instructions ? "Your instructions: " + a.instructions + "." : ""} Your task: ${a.task}.
 Team goal: ${ch.goal || "(not set)"}${ch.caps.budget ? `\nBudget cap: ${money(ch.caps.budget, ch.caps.currency)}` : ""}
-APPROVED team decisions (treat these as true):\n${approvedText(s)}
-Other sub-threads' drafts (NOT approved, don't treat as true):\n${draftsText(s, ch.id)}
+APPROVED team decisions (treat these as true):\n${approvedText(s, ctx)}
+Related drafts (NOT approved, don't treat as true):\n${draftsText(s, ch.id, ctx)}${filesText(s, ctx)}
 Be concrete and brief.`;
 }
 
@@ -285,11 +308,14 @@ export async function getOrCreate(slug: string) {
   if (!row && (slug === "demo-stage" || slug.startsWith("try-"))) {
     await create(newServer(slug, "demo"));
     row = await load(slug);
+  } else if (!row && slug === "build-stage") {
+    await create(newServer(slug, "build"));
+    row = await load(slug);
   }
   return row;
 }
 
-export async function createServer(name: string, template: "demo" | "blank" = "blank") {
+export async function createServer(name: string, template: "demo" | "blank" | "build" = "blank") {
   const slug = `${(name || "team").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || "team"}-${Math.random().toString(36).slice(2, 7)}`;
   await create(newServer(slug, template, name));
   return slug;
@@ -357,8 +383,20 @@ export async function act(ctx: Ctx, me: string, b: Body): Promise<Record<string,
     case "resolve": return resolveConflict(ctx, me, str("conflict"), str("keep"));
     case "resolveInstr": return resolveInstr(ctx, me, str("msg"), Number(b.i));
     case "sendBack": return sendBack(ctx, me, (b.fids as string[]) || [], str("note"));
-    case "merged": return mutate(ctx.slug, (s) => { log(s, me, "merge", `${nameOf(s, me)} merged ${str("scope") || "the channel"}: ${str("summary")}`); sys(s, str("cid") || s.channelOrder[0], `${nameOf(s, me)} merged ${str("scope")}. ${str("summary")}`); return { ok: true }; });
+    case "merged": return mergeThreads(ctx, me, str("cid") || "", (b.tids as string[]) || [], str("scope"), str("summary"));
+    case "createChannel": return createChannel(ctx, me, str("name"), str("goal"));
+    case "setContext": return mutate(ctx.slug, (s) => {
+      const t = s.conts[str("tid")] as Thread; const a = str("id");
+      if (t?.type !== "thread" || !ancestors(s, t.id).includes(a)) return { error: "Not a parent of this sub-thread." };
+      const off = new Set(t.contextOff || []); if (b.on) off.delete(a); else off.add(a); t.contextOff = [...off];
+      const w = s.conts[a]; log(s, me, "memory", `${nameOf(s, me)} ${b.on ? "turned on" : "turned off"} ${w.type === "thread" ? "↳ " : "#"}${w.name}'s context for ↳ ${t.name}`);
+      return { ok: true };
+    });
+    case "reopen": return mutate(ctx.slug, (s) => { const t = s.conts[str("tid")] as Thread; if (t?.type !== "thread" || !t.merged) return { error: "It isn't merged." }; t.merged = null; t.status = "working"; log(s, me, "merge", `${nameOf(s, me)} reopened ↳ ${t.name}`); sys(s, parentOf(s, t.id) || t.channelId, `${nameOf(s, me)} reopened ↳ ${t.name}.`); sys(s, t.id, `${nameOf(s, me)} reopened this sub-thread.`); return { ok: true }; });
     case "approvePR": return approvePR(ctx, me, str("msg"), str("part") === "code" ? "code" : "copy");
+    case "addFile": return addFile(ctx, me, b);
+    case "removeFile": return mutate(ctx.slug, (s) => { const f = s.files?.[str("id")]; if (!f) return { error: "Already removed." }; delete s.files![f.id]; log(s, me, "memory", `${nameOf(s, me)} removed ${f.name} from team memory`); return { ok: true }; });
+    case "outdatedFile": return mutate(ctx.slug, (s) => { const f = s.files?.[str("id")]; if (!f) return { error: "File not found." }; f.outdated = !f.outdated; log(s, me, "memory", `${nameOf(s, me)} ${f.outdated ? "paused" : "resumed"} ${f.name} in team memory`); return { ok: true }; });
     case "restore": return restore(ctx, me, str("hid"));
     case "setReply": return mutate(ctx.slug, (s) => { const a = s.agents[str("aid")]; if (!a) return { error: "No such agent." }; a.replyMode = str("mode") === "relevant" ? "relevant" : "mention"; return { ok: true }; });
     case "saveKey": return mutate(ctx.slug, (s) => { const k = str("key").trim(); if (k) s.secrets[me] = k; else delete s.secrets[me]; return { ok: true }; });
@@ -385,7 +423,10 @@ async function send(ctx: Ctx, me: string, cid: string, raw: string) {
     const t = threads(s).find((x) => x.name.toLowerCase() === ho[2].toLowerCase());
     if (p && t) return handover(ctx, me, t.id, p.id);
   }
-  for (const r of mentions(s, text)) if (r.kind === "agent" && ctx.allow()) ctx.bg(agentRespond(ctx, r.id, m, cid));
+  const asked = new Set<string>();
+  for (const r of mentions(s, text)) if (r.kind === "agent" && ctx.allow()) { asked.add(r.id); ctx.bg(agentRespond(ctx, r.id, m, cid)); }
+  // "Joins in" agents answer every message in their own sub-thread, no @ needed.
+  for (const a of Object.values(s.agents)) if (a.replyMode === "relevant" && a.threadId === cid && !asked.has(a.id) && ctx.allow()) ctx.bg(agentRespond(ctx, a.id, m, cid));
   return { ok: true };
 }
 
@@ -434,7 +475,7 @@ async function proposeSplit(ctx: Ctx, me: string, cid: string, m: Msg, arg: stri
     const s = (await load(ctx.slug))!.state;
     const ppl = Object.values(s.people).sort((a, b) => a.joinedAt - b.joinedAt);
     const items = tasks.map((t, i) => ({ name: t.replace(/\s+/g, "-"), task: t, owner: s.template === "demo" && /growth/.test(t) && s.people.lia ? "lia" : s.template === "demo" && /pricing|build|code/.test(t) && s.people.utku ? "utku" : ppl.length ? ppl[i % ppl.length].id : me }));
-    return { text: `Here's how I'd split this. Each sub-thread gets an agent and an owner.`, card: { type: "split", items, state: "pending", channel: chanOf(s, cid).id } };
+    return { text: `Here's how I'd split this. Each sub-thread gets an agent and an owner.`, card: { type: "split", items, state: "pending", channel: chanOf(s, cid).id, parent: s.conts[cid]?.type === "thread" ? cid : null } };
   }, { replyTo: m.id }, 900);
 }
 
@@ -449,7 +490,8 @@ async function splitNow(ctx: Ctx, me: string, cid: string, raw: { name: string; 
     const ch = chanOf(s, cid);
     if (!ch) return null;
     for (const it of items) if (!s.people[it.owner]) it.owner = me;
-    return post(s, ch.id, { atype: "person", author: me, text: `Split into ${items.map((i) => i.name).join(", ")}`, card: { type: "split", items, state: "pending", channel: ch.id } });
+    const under = s.conts[cid]?.type === "thread" ? cid : ch.id;
+    return post(s, under, { atype: "person", author: me, text: `Split into ${items.map((i) => i.name).join(", ")}`, card: { type: "split", items, state: "pending", channel: ch.id, parent: under === ch.id ? null : under } });
   });
   if (!m) return { error: "Channel not found." };
   return confirmSplit(ctx, me, m.id);
@@ -458,12 +500,14 @@ async function splitNow(ctx: Ctx, me: string, cid: string, raw: { name: string; 
 async function confirmSplit(ctx: Ctx, me: string, msgId: string) {
   const made = await mutate(ctx.slug, (s) => {
     const m = findMsg(s, msgId);
-    const c = m?.card as (Card & { items: { name: string; task: string; owner: string; deadline?: string | null }[]; state: string; channel: string }) | undefined;
+    const c = m?.card as (Card & { items: { name: string; task: string; owner: string; deadline?: string | null }[]; state: string; channel: string; parent?: string | null }) | undefined;
     if (!m || !c || c.type !== "split" || c.state !== "pending") return null;
     c.state = "confirmed";
+    const parent = c.parent && s.conts[c.parent]?.type === "thread" ? c.parent : null;
+    const home = parent || c.channel;
     const out: { tid: string; aid: string }[] = [];
     for (const it of c.items) {
-      const h0 = /\b(build|code|dev)/i.test(it.task) ? "Code" : cap1(it.task.split(/\s+/)[0].replace(/[^\w]/g, "")) || "Agent";
+      const h0 = /^\W*(build|code|dev)/i.test(it.task) ? "Code" : cap1(it.task.split(/\s+/)[0].replace(/[^\w]/g, "")) || "Agent";
       let h = h0;
       let n = 2;
       while (byHandle(s, h)) h = h0 + n++;
@@ -473,13 +517,16 @@ async function confirmSplit(ctx: Ctx, me: string, msgId: string) {
       const tid = uid(s, "t");
       const aid = uid(s, "a");
       s.agents[aid] = { id: aid, name: `${h} Agent`, handle: h, task: it.task, threadId: tid, ownerId: it.owner, model: null, instructions: "", replyMode: s.template === "demo" && /pricing/.test(it.task) ? "relevant" : "mention", status: "working", instr: {} };
-      s.conts[tid] = { id: tid, type: "thread", channelId: c.channel, name: nm, task: it.task, ownerKind: "person", ownerId: it.owner, status: "working", deadline: it.deadline || null, agents: [aid], people: [it.owner], findings: [], messages: [] };
-      s.threadOrder.push(tid);
-      sys(s, tid, `Sub-thread created by ${nameOf(s, me)}. Owner: ${nameOf(s, it.owner)}. Agent: ${h} Agent.`);
+      s.conts[tid] = { id: tid, type: "thread", channelId: c.channel, name: nm, task: it.task, ownerKind: "person", ownerId: it.owner, status: "working", deadline: it.deadline || null, agents: [aid], people: [it.owner], findings: [], messages: [], parentId: parent };
+      // keep a sub-thread's children right after it in the sidebar order
+      const sibs = parent ? [parent, ...descendants(s, parent).map((d) => d.id)] : [];
+      const at = sibs.length ? Math.max(...sibs.map((id) => s.threadOrder.indexOf(id))) + 1 : s.threadOrder.length;
+      s.threadOrder.splice(at, 0, tid);
+      sys(s, tid, `Sub-thread of ${parent ? "↳ " + (s.conts[parent] as Thread).name : "#" + (s.conts[c.channel] as Channel).name}, created by ${nameOf(s, me)}. It reads its parent's decisions; its siblings don't read its own. Owner: ${nameOf(s, it.owner)}. Agent: ${h} Agent.`);
       out.push({ tid, aid });
     }
-    sys(s, c.channel, `${nameOf(s, me)} confirmed the split: ${out.map((o) => "#" + (s.conts[o.tid] as Thread).name).join(", ")}`, { card: { type: "threads", ids: out.map((o) => o.tid) } });
-    log(s, me, "split", `${nameOf(s, me)} split #${(s.conts[c.channel] as Channel).name} into ${out.map((o) => "#" + (s.conts[o.tid] as Thread).name).join(", ")}`);
+    sys(s, home, `${nameOf(s, me)} confirmed the split: ${out.map((o) => "#" + (s.conts[o.tid] as Thread).name).join(", ")}`, { card: { type: "threads", ids: out.map((o) => o.tid) } });
+    log(s, me, "split", `${nameOf(s, me)} split ${parent ? "↳ " + (s.conts[parent] as Thread).name : "#" + (s.conts[c.channel] as Channel).name} into ${out.map((o) => "#" + (s.conts[o.tid] as Thread).name).join(", ")}`);
     return out;
   });
   if (!made) return { error: "That split was already handled." };
@@ -490,16 +537,17 @@ async function confirmSplit(ctx: Ctx, me: string, msgId: string) {
 async function firstPass(ctx: Ctx, aid: string, tid: string, i: number) {
   const s0 = (await load(ctx.slug))!.state;
   const a = s0.agents[aid];
-  const fixKey = s0.template === "demo" ? Object.keys(FIXTURES).find((k) => a.task.includes(k)) : undefined;
+  const fixtures = s0.template === "demo" ? FIXTURES : s0.template === "build" ? BUILD_FIXTURES : {};
+  const fixKey = Object.keys(fixtures).find((k) => a.task.includes(k));
   const isTry = ctx.slug.startsWith("try-");
   if (s0.template === "demo" && /\b(build|code)/.test(a.task)) return codeAgentFirstPass(ctx, aid, tid, i, isTry);
-  const delay = fixKey === "pricing" ? Number(process.env.DEMO_PRICING_DELAY_MS || (isTry ? 7000 : 18000)) : 600 + i * 500;
+  const delay = s0.template === "demo" && fixKey === "pricing" ? Number(process.env.DEMO_PRICING_DELAY_MS || (isTry ? 7000 : 18000)) : 600 + i * 500;
   await sleep(300 + i * 300);
   await agentSay(ctx, aid, tid, async () => ({ text: `Starting on ${a.task}. I'll post findings here as cards you can approve.` }), {}, 400);
   await agentSay(ctx, aid, tid, async () => {
-    if (fixKey) return { text: `First pass on ${a.task}:`, findings: FIXTURES[fixKey].map((f) => ({ ...f })), fixture: true };
+    if (fixKey) return { text: `First pass on ${a.task}:`, findings: fixtures[fixKey].map((f) => ({ ...f })), fixture: true };
     const s = (await load(ctx.slug))!.state;
-    const j = parseJSON<FindingIn[]>(await callModel(ctx, a, agentSystem(s, a), `Produce first-pass findings for your sub-thread "${a.task}". Reply ONLY with a JSON array of 2-3 objects: {"kind":"Decision|Recommendation|Risk|Open question","text":"one concrete sentence under 25 words","tag":"budget" or null,"amount": number or null,"suggest":{"verdict":"keep|reject","why":"short reason"}}. Use tag "budget" with an amount only when the finding spends money from the team budget.`, 700));
+    const j = parseJSON<FindingIn[]>(await callModel(ctx, a, agentSystem(s, a), `Produce first-pass findings for your sub-thread "${a.task}". Reply ONLY with a JSON array of 2-3 objects: {"kind":"Decision|Recommendation|Risk|Open question","text":"one concrete sentence under 25 words","tag":"budget" or null,"amount": number or null,"suggest":{"verdict":"keep|reject","why":"under 12 words"}}. Use tag "budget" with an amount only when the finding spends money from the team budget. For "suggest", review it like a critical teammate, not its author: say reject when it is vague, repeats or contradicts an approved decision, is out of scope for the goal and deadline, or costs more than it returns. Do not default to keep. At least one of your findings should be a weaker option you would suggest rejecting.`, 700));
     const fs = Array.isArray(j) ? j.map(cleanFinding).filter(Boolean) as FindingIn[] : [];
     return { text: `First pass on ${a.task}:`, findings: fs.length ? fs : [{ kind: "Recommendation", text: `First draft of the ${a.task} plan is ready for review.` }, { kind: "Open question", text: `What does success look like for ${a.task}?` }] };
   }, {}, delay);
@@ -533,7 +581,7 @@ async function agentRespond(ctx: Ctx, aid: string, m: Msg, fromCid: string) {
   await agentSay(ctx, aid, where, async () => {
     const st = (await load(ctx.slug))!.state;
     const mine = Object.values(st.findings).filter((f) => f.author === aid && (f.status === "draft" || f.status === "skipped"));
-    const raw = await callModel(ctx, a, agentSystem(st, a), `Your current draft findings:\n${mine.map((f) => `- ${f.text}${f.amount ? ` (${money(f.amount)}, tag ${f.tag})` : ""}`).join("\n") || "(none)"}\n\nRecent messages in your sub-thread:\n${recent(st, where)}\n\n${nameOf(st, m.author)} says: "${m.text}"\n\nReply ONLY with JSON: {"reply":"1-2 sentences","finding": null or {"kind":"...","text":"one sentence under 25 words","tag":"budget" or null,"amount": number or null}}. If the message changes one of your drafts, return the revised version as "finding" (same tag).`, 500);
+    const raw = await callModel(ctx, a, agentSystem(st, a), `Your current draft findings:\n${mine.map((f) => `- ${f.text}${f.amount ? ` (${money(f.amount)}, tag ${f.tag})` : ""}`).join("\n") || "(none)"}\n\nRecent messages in your sub-thread:\n${recent(st, where)}\n\n${nameOf(st, m.author)} says: "${m.text}"\n\nReply ONLY with JSON: {"reply":"1-2 sentences","finding": null or {"kind":"...","text":"one sentence under 25 words","tag":"budget" or null,"amount": number or null,"suggest":{"verdict":"keep|reject","why":"under 12 words"}}}. For "suggest", review it like a critical teammate, not its author: say reject when it is vague, repeats or contradicts an approved decision, is out of scope for the goal and deadline, or costs more than it returns. Do not default to keep. If the message changes one of your drafts, return the revised version as "finding" (same tag).`, 500);
     const j = parseJSON<{ reply?: string; finding?: FindingIn }>(raw);
     if (j?.reply) {
       const f = cleanFinding(j.finding);
@@ -544,7 +592,7 @@ async function agentRespond(ctx: Ctx, aid: string, m: Msg, fromCid: string) {
       return { text: `Got it, ${nameOf(st, m.author)}. Starting with HKU only and expanding once sign-ups hit 500. Budget stays ${money(35000)}.`, findings: [{ kind: "Recommendation", text: "Campus ambassadors at HKU first; expand to CUHK and HKUST once sign-ups hit 500", tag: "budget", amount: 35000 }], supersedeTag: "budget", supersedeReason: `revised after ${nameOf(st, m.author)} steered it` };
     }
     if (tps.length) return { text: `Got it. Updated my ${a.task} draft: ${tps.map((tp) => `${tp.tag} = ${tp.value}`).join(", ")}.`, findings: tps.map((tp) => ({ kind: "Decision", text: `${cap1(tp.tag)}: ${tp.value} (asked by ${nameOf(st, m.author)})`, tag: tp.tag })), supersedeTag: tps[0].tag };
-    return { text: `On it. I'll fold that into the ${a.task} draft.`, findings: clean ? [{ kind: "Note", text: `${nameOf(st, m.author)}: "${clean.slice(0, 160)}"` }] : [] };
+    return { text: `On it. I'll fold that into the ${a.task} draft.` };
   }, { replyTo: m.id, steeredFrom: steered }, 900);
 }
 
@@ -563,12 +611,15 @@ async function roomAgentRespond(ctx: Ctx, aid: string, m: Msg, cid: string) {
   const approved = Object.values(s.findings).filter((f) => f.status === "approved");
   if (/plan|decid|status|agreed|so far|summar/i.test(text)) {
     return agentSay(ctx, aid, cid, async () => {
-      if (!approved.length) return { text: "Nothing has been approved yet, so there's no agreed plan. Approve findings with ✓ and I'll build the plan from those." };
+      if (!approved.length) {
+        const fl = Object.values((await load(ctx.slug))!.state.files || {}).filter((f) => !f.outdated).map((f) => f.name);
+        return { text: `Nothing has been approved yet, so there's no agreed plan. Approve findings with ✓ and I'll build the plan from those.${fl.length ? ` I've read ${fl.join(", ")} for context.` : ""}` };
+      }
       const st = (await load(ctx.slug))!.state;
       const raw = await callModel(ctx, a, `You are ${a.name} in Synapsis. Use ONLY the approved decisions below. Never add facts. Answer in 2 plain sentences.`, `Approved decisions:\n${approvedText(st)}\n\nQuestion from ${nameOf(st, m.author)}: ${m.text}`, 300);
       const ch = chanOf(st, cid);
       const total = approved.reduce((x, f) => x + (f.amount || 0), 0);
-      return { text: raw || `Here's the plan, built only from what the team approved: ${approved.map((f) => f.text.charAt(0).toLowerCase() + f.text.slice(1)).join("; ")}.${ch.caps.budget ? ` That's ${money(total, ch.caps.currency)} of the ${money(ch.caps.budget, ch.caps.currency)} budget.` : ""}`, card: planCard(st) };
+      return { text: raw || `Here's the plan, built only from what the team approved: ${approved.map((f) => f.text.charAt(0).toLowerCase() + f.text.slice(1)).join("; ")}.${ch.caps.budget ? ` That's ${money(total, ch.caps.currency)} of the ${money(ch.caps.budget, ch.caps.currency)} budget.` : ""}${Object.values(st.files || {}).some((f) => !f.outdated) ? ` I also read ${Object.values(st.files || {}).filter((f) => !f.outdated).map((f) => f.name).join(", ")}.` : ""}`, card: planCard(st) };
     }, { replyTo: m.id }, 1000);
   }
   return agentSay(ctx, aid, cid, async () => {
@@ -611,7 +662,7 @@ async function revise(ctx: Ctx, aid: string, fid: string, becauseId: string | nu
   const lead = because ? `Team approved ${because.amount ? money(because.amount, ch.caps.currency) + " for " : ""}#${(s.conts[because.tid] as Thread).name}` : "Team decision changed";
   await agentSay(ctx, aid, f.tid, async () => {
     const st = (await load(ctx.slug))!.state;
-    const raw = await callModel(ctx, a, agentSystem(st, a), `The team just approved: "${because?.text || "a new decision"}". Your draft "${f.text}"${f.amount ? ` costs ${money(f.amount, ch.caps.currency)}` : ""} no longer fits.${left != null ? ` You have ${money(left, ch.caps.currency)} left.` : ""} Revise it. Reply ONLY with JSON {"reply":"1-2 sentences starting with what the team approved","finding":{"kind":"Recommendation","text":"one sentence under 25 words","tag":"${f.tag || "null"}","amount": number or null}}`, 400);
+    const raw = await callModel(ctx, a, agentSystem(st, a), `The team just approved: "${because?.text || "a new decision"}". Your draft "${f.text}"${f.amount ? ` costs ${money(f.amount, ch.caps.currency)}` : ""} no longer fits.${left != null ? ` You have ${money(left, ch.caps.currency)} left.` : ""} Revise it. Reply ONLY with JSON {"reply":"1-2 sentences starting with what the team approved","finding":{"kind":"Recommendation","text":"one sentence under 25 words","tag":"${f.tag || "null"}","amount": number or null,"suggest":{"verdict":"keep|reject","why":"under 12 words"}}}. For "suggest", review it like a critical teammate, not its author: say reject when it is vague, repeats or contradicts an approved decision, is out of scope for the goal and deadline, or costs more than it returns. Do not default to keep.`, 400);
     const j = parseJSON<{ reply?: string; finding?: FindingIn }>(raw);
     const nf = cleanFinding(j?.finding);
     if (j?.reply && nf) return { text: j.reply, findings: [nf], supersedeTag: f.tag, supersedeReason: "over budget, replaced by a revised plan" };
@@ -763,6 +814,41 @@ async function resolveInstr(ctx: Ctx, me: string, msgId: string, i: number) {
   return { ok: true };
 }
 
+/** Folds sub-threads back into their channel: one summary card there, each sub-thread marked merged (still readable, can be reopened). */
+function mergeThreads(ctx: Ctx, me: string, cid: string, tids: string[], scope: string, summary: string) {
+  return mutate(ctx.slug, (s) => {
+    const ch = s.conts[cid] ? cid : s.channelOrder[0];
+    const ts = tids.map((id) => s.conts[id] as Thread).filter((t) => t?.type === "thread" && ancestors(s, t.id).includes(ch) && !t.merged);
+    const groups = ts.map((t) => ({ tid: t.id, kept: t.findings.filter((id) => s.findings[id]?.status === "approved"), open: t.findings.filter((id) => ["draft", "skipped"].includes(s.findings[id]?.status)).length }));
+    const into = (s.conts[ch].type === "thread" ? "↳ " : "#") + s.conts[ch].name;
+    const m = sys(s, ch, `${nameOf(s, me)} merged ${ts.length ? ts.map((t) => "↳ " + t.name).join(", ") : scope} into ${into}. ${summary}`, { card: { type: "merged", groups, by: me } });
+    for (const t of ts) {
+      t.merged = { by: me, at: Date.now(), msg: m.id };
+      t.status = "done";
+      sys(s, t.id, `${nameOf(s, me)} merged this sub-thread into ${into}. Its decisions live in team memory.`);
+    }
+    log(s, me, "merge", `${nameOf(s, me)} merged ${ts.length ? ts.map((t) => "↳ " + t.name).join(", ") : scope} into ${into}: ${summary}`);
+    return { ok: true };
+  });
+}
+
+/** A new top-level channel with its own goal, owner and (optional) budget cap. */
+function createChannel(ctx: Ctx, me: string, raw: string, goal: string) {
+  const name = raw.trim().toLowerCase().replace(/^#/, "").replace(/[^\w\s-]/g, "").replace(/\s+/g, "-").slice(0, 24);
+  if (!name) return Promise.resolve({ error: "Give the channel a name." });
+  return mutate(ctx.slug, (s) => {
+    if (s.channelOrder.some((id) => s.conts[id].name === name)) return { error: `#${name} already exists.` };
+    const id = uid(s, "ch");
+    const m = goal.match(/budget\s*(?:HK)?\$?\s*([\d.,]+)\s*(k)?/i);
+    const budget = m ? Math.round(parseFloat(m[1].replace(/,/g, "")) * (m[2] ? 1000 : 1)) : undefined;
+    s.conts[id] = { id, type: "channel", name, goal: goal.trim().slice(0, 160), caps: { budget, currency: "HK$" }, ownerId: me, messages: [] };
+    s.channelOrder.push(id);
+    sys(s, id, `${nameOf(s, me)} created #${name}${goal.trim() ? `. Goal: ${goal.trim()}` : ""}. Split it into sub-threads when you're ready.`);
+    log(s, me, "split", `${nameOf(s, me)} created #${name}`);
+    return { ok: true, id };
+  });
+}
+
 async function sendBack(ctx: Ctx, me: string, fids: string[], note: string) {
   const back = await mutate(ctx.slug, (s) => {
     const by: Record<string, string[]> = {};
@@ -777,6 +863,7 @@ async function sendBack(ctx: Ctx, me: string, fids: string[], note: string) {
     for (const [tid, ids] of Object.entries(by)) {
       const t = s.conts[tid] as Thread;
       t.status = "working";
+      t.merged = null;
       const msg = post(s, tid, { atype: "person", author: me, text: `Sent back ${ids.length} item(s) from the merge report: ${note || "needs more work"}` });
       out.push({ tid, aid: t.agents[0] || null, msg });
     }
@@ -884,8 +971,8 @@ async function handover(ctx: Ctx, me: string, tid: string, to: string) {
 async function reset(ctx: Ctx, me: string) {
   const row = await load(ctx.slug);
   if (!row) return { error: "Server not found." };
-  if (row.state.template !== "demo") return { error: "Only demo servers can be reset." };
-  const fresh = newServer(ctx.slug, "demo", row.state.name);
+  if (row.state.template === "blank") return { error: "Only demo servers can be reset." };
+  const fresh = newServer(ctx.slug, row.state.template, row.state.name);
   fresh.secrets = row.state.secrets;
   for (const p of Object.values(row.state.people)) if (!fresh.people[p.id]) fresh.people[p.id] = { ...p, lastSeen: 0 };
   await mutate(ctx.slug, (s) => {
@@ -1016,4 +1103,27 @@ async function codeAgentSteer(ctx: Ctx, aid: string, m: Msg, fromCid: string) {
       },
     };
   }, { replyTo: m.id, steeredFrom: steered }, 1100);
+}
+
+
+// ------------------------------------------------------------------ memory files
+const MAX_FILE = 60_000;
+const MAX_FILES = 20;
+async function addFile(ctx: Ctx, me: string, b: Record<string, unknown>) {
+  const name = String(b.name || "").trim().replace(/[\\/]/g, "_").slice(0, 80);
+  const text = String(b.text || "");
+  const kind = b.kind === "note" ? "note" : "file";
+  if (!name) return { error: "Give it a name." };
+  if (!text.trim()) return { error: `${name} is empty, or not a text file.` };
+  return mutate(ctx.slug, (s) => {
+    const files = (s.files ||= {});
+    if (Object.keys(files).length >= MAX_FILES) return { error: `Memory holds ${MAX_FILES} files. Remove one first.` };
+    const id = uid(s, "file");
+    const scope = typeof b.scope === "string" && s.conts[b.scope] ? b.scope : null;
+    files[id] = { id, kind, name, text: text.slice(0, MAX_FILE), size: text.length, addedBy: me, at: Date.now(), scope };
+    log(s, me, "memory", `${nameOf(s, me)} added ${kind === "note" ? `a note, ${name},` : name} to team memory`);
+    const sc = scope ? s.conts[scope] : null;
+    sys(s, scope || s.channelOrder[0], sc ? `${nameOf(s, me)} added ${name} to ${sc.type === "thread" ? "↳ " : "#"}${sc.name}'s memory. Agents here and in its sub-threads read it.` : `${nameOf(s, me)} added ${name} to team memory. Every agent reads it from now on.`);
+    return { ok: true, cut: text.length > MAX_FILE };
+  });
 }

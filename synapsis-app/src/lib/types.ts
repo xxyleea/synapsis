@@ -22,7 +22,7 @@ export interface Agent {
   task: string;
   threadId: string | null; // null = server-level agent (Coordinator, Pitch…)
   ownerId: string | null; // person whose key pays (bring your own agent)
-  model: string | null; // OpenRouter model id; null = server default
+  model: string | null; // aicodewith.ai model id; null = server default
   instructions: string;
   replyMode: ReplyMode;
   status: "idle" | "working" | "paused";
@@ -69,6 +69,12 @@ export interface Thread {
   ownerId: string;
   status: "working" | "waiting" | "conflict" | "done" | "idle";
   deadline: string | null;
+  /** Set when the sub-thread was merged back into its channel. Reopening clears it. */
+  merged?: { by: string; at: number; msg: string } | null;
+  /** Parent sub-thread, for a sub-sub-thread. Unset: the parent is the channel. */
+  parentId?: string | null;
+  /** Ancestors this thread's agent doesn't read (switched off in Memory). */
+  contextOff?: string[];
   agents: string[];
   people: string[];
   findings: string[];
@@ -128,7 +134,7 @@ export interface HistoryEntry {
 export interface ServerState {
   slug: string;
   name: string;
-  template: "demo" | "blank";
+  template: "demo" | "blank" | "build";
   createdAt: number;
   seq: number;
   people: Record<string, Person>;
@@ -146,7 +152,8 @@ export interface ServerState {
     conflictDecider: "owner" | "vote";
     aiCheckEvery: number;
   };
-  secrets: Record<string, string>; // personId -> OpenRouter key. Never sent to browsers.
+  files?: Record<string, MemoryFile>; // shared context every agent reads
+  secrets: Record<string, string>; // personId -> aicodewith.ai key. Never sent to browsers.
 }
 
 export interface PublicState extends Omit<ServerState, "secrets"> {
@@ -167,4 +174,18 @@ export interface PRCard extends Card {
   preview: { title: string; sub: string; cta: string };
   approvals: { copy: { by: string; at: number } | null; code: { by: string; at: number } | null };
   state: "open" | "shipped";
+}
+
+/** A file or note added to team memory. Text only; agents read it with every call. */
+export interface MemoryFile {
+  id: string;
+  kind: "file" | "note";
+  name: string;
+  text: string;
+  size: number;
+  addedBy: string;
+  at: number;
+  outdated?: boolean;
+  /** Channel or sub-thread it belongs to: that chat and everything below it read it. Unset: whole server. */
+  scope?: string | null;
 }

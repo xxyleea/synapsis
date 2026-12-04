@@ -8,6 +8,8 @@ import { Chat } from "./app/Chat";
 import { Home } from "./app/Home";
 import { Join } from "./app/Join";
 import { Modals } from "./app/Modals";
+import { parentOf } from "@/lib/tree";
+import { HelpButton, HelpPanel } from "./app/Help";
 import { RightPanel } from "./app/RightPanel";
 import { Sidebar } from "./app/Sidebar";
 import { TopBar } from "./app/TopBar";
@@ -16,7 +18,7 @@ import { Logo, UICtx, type Modal, type Tab, type ToastKind, type UI } from "./ap
 type ToastT = { id: number; text: string; kind: ToastKind };
 
 function burst(x: number, y: number, n: number) {
-  const cols = ["#5ad08a", "#ff7a45", "#ffd36b", "#ececef"];
+  const cols = ["#d98a62", "#dadade", "#8a8a92", "#d98a62"];
   for (let i = 0; i < n; i++) {
     const s = document.createElement("i");
     s.className = "spark";
@@ -50,6 +52,11 @@ export default function App({ slug }: { slug: string }) {
   const [modal, setModal] = useState<Modal>(null);
   const [toastT, setToastT] = useState<ToastT | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
+  const [help, setHelp] = useState(false);
+  const [sideRaw, setSide] = useState<string | null>(null);
+  // First visit to a server: open the guide once (localStorage is only readable after mount).
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { if (!S?.slug || !me) return; const k = `synapsis.helpseen.${S.slug}`; if (!localStorage.getItem(k)) { localStorage.setItem(k, "1"); setHelp(true); } }, [S?.slug, me]);
   const [sel, setSelMap] = useState<Record<string, number>>({});
   const [pick, setPick] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("members");
@@ -171,6 +178,14 @@ export default function App({ slug }: { slug: string }) {
     window.history.replaceState(null, "", v === "home" ? window.location.pathname + window.location.search : `#${encodeURIComponent(v)}`);
   }, []);
 
+  // Open a chat side by side with the main one. From Home or from itself, the main pane shows its parent.
+  const openSide = useCallback((cid: string) => {
+    if (!S) return;
+    if (view === "home" || view === cid) { const p = parentOf(S, cid); if (!p) return; go(p); }
+    setSide(cid);
+  }, [S, view, go]);
+  const closeSide = useCallback(() => setSide(null), []);
+
   const gotoMsg = useCallback((cid: string, mid: string) => {
     setModal(null);
     go(cid);
@@ -195,8 +210,9 @@ export default function App({ slug }: { slug: string }) {
   if (!me || !S.people[me]) return <Join S={S} onJoin={joinAs} toast={toastT} />;
 
   const v = view === "home" || S.conts[view] ? view : "home";
+  const side = sideRaw && sideRaw !== v && v !== "home" && S.conts[sideRaw] && !(S.conts[sideRaw] as { merged?: unknown }).merged ? sideRaw : null;
   const ui: UI = {
-    S, me, items, view: v, go, gotoMsg, api, decide, setModal, toast, burst, flash, sel, setSel, pick, setPick, tab, setTab,
+    S, me, items, view: v, go, gotoMsg, side, openSide, closeSide, api, decide, setModal, toast, burst, flash, sel, setSel, pick, setPick, tab, setTab,
     freshDecisions: fresh, popCid, memBump,
   };
 
@@ -211,12 +227,25 @@ export default function App({ slug }: { slug: string }) {
         <Sidebar />
         <main>
           <TopBar onSide={() => setShowSide((x) => !x)} onPanel={() => setShowRight((x) => !x)} />
-          {v === "home" ? <Home /> : <Chat key={v} cid={v} />}
+          {v === "home" ? <Home /> : side ? (
+            <div className="splitv">
+              <section className="pane"><Chat key={v} cid={v} /></section>
+              <section className="pane">
+                <div className="paneh">
+                  <span className="pn">{S.conts[side].type === "channel" ? "#" : "↳ "}{S.conts[side].name}</span>
+                  <button className="lnk" onClick={() => { const s2 = side; setSide(v); go(s2); }} title="Swap the two chats">Swap</button>
+                  <button className="tbtn icon" onClick={closeSide} aria-label="Close side by side view">×</button>
+                </div>
+                <Chat key={side} cid={side} />
+              </section>
+            </div>
+          ) : <Chat key={v} cid={v} />}
         </main>
         <RightPanel onClose={() => setShowRight(false)} />
         <div className="scrim" onClick={() => { setShowSide(false); setShowRight(false); }} />
       </div>
       <Modals modal={modal} />
+      {help ? <HelpPanel onClose={() => setHelp(false)} /> : <HelpButton onOpen={() => setHelp(true)} />}
       {toastT && <Toast key={toastT.id} t={toastT} />}
     </UICtx.Provider>
   );

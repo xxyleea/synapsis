@@ -8,11 +8,12 @@ export default function Landing() {
   const [name, setName] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [hack, setHack] = useState(true);
   const router = useRouter();
   async function createNew() {
     if (!name.trim()) return setErr("Name your team first.");
     setBusy(true);
-    const r = await fetch("/api/servers", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) }).then((x) => x.json()).catch(() => ({ error: "Could not reach Synapsis." }));
+    const r = await fetch("/api/servers", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, template: hack ? "build" : "blank" }) }).then((x) => x.json()).catch(() => ({ error: "Could not reach Synapsis." }));
     setBusy(false);
     if (r.error) return setErr(r.error);
     router.push(`/s/${r.slug}`);
@@ -38,6 +39,9 @@ export default function Landing() {
           <input className="inp" value={name} onChange={(e) => { setName(e.target.value); setErr(""); }} onKeyDown={(e) => e.key === "Enter" && createNew()} placeholder="Team name" aria-label="Team name" />
           <button className="btn ghost" disabled={busy} onClick={createNew}>Create</button>
         </div>
+        <label className="mut" style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, marginTop: 10 }}>
+          <input type="checkbox" checked={hack} onChange={(e) => setHack(e.target.checked)} /> Hackathon team (idea, business model, pitch deck and build)
+        </label>
         <div className="err">{err}</div>
       </div>
     </div>

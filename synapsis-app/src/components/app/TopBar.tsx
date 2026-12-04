@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Channel, Thread } from "@/lib/types";
 import { money, nameOf } from "@/lib/decisions";
-import { Avatar, fmtCost, fmtTok, useUI } from "./ui";
+import { Avatar, SideIcon, fmtCost, fmtTok, useUI } from "./ui";
+import { childrenOf } from "@/lib/tree";
 
 function useOutside(open: boolean, close: () => void) {
   const ref = useRef<HTMLDivElement>(null);
@@ -50,7 +51,7 @@ function TokenMeter() {
       {open && (
         <div className="pop">
           <h4>Model usage</h4>
-          <div className="mut" style={{ fontSize: 12 }}>{live ? "Agents are live on OpenRouter." : "Scripted replies: no model key yet, so this costs nothing."}</div>
+          <div className="mut" style={{ fontSize: 12 }}>{live ? "Agents are live on aicodewith.ai." : "Scripted replies: no model key yet, so this costs nothing."}</div>
           <div className="row3">
             <div><b>{fmtTok(u.tokens)}</b><span>tokens</span></div>
             <div><b>{fmtCost(u.cost)}</b><span>cost</span></div>
@@ -72,7 +73,7 @@ function TokenMeter() {
             {u.lastError && <span className="e">Last call failed: {u.lastError}</span>}
           </div>
           <div style={{ marginTop: 14 }}>
-            <button className="btn ghost sm full" onClick={() => { setOpen(false); ui.setModal({ type: "settings" }); }}>{S.keys[ui.me] ? "Manage your key and agents" : "Add your OpenRouter key"}</button>
+            <button className="btn ghost sm full" onClick={() => { setOpen(false); ui.setModal({ type: "settings" }); }}>{S.keys[ui.me] ? "Manage your key and agents" : "Add your aicodewith.ai key"}</button>
           </div>
         </div>
       )}
@@ -107,8 +108,16 @@ export function TopBar({ onSide, onPanel }: { onSide: () => void; onPanel: () =>
       <span className="d">{desc}</span>
       <div className="tools">
         <TokenMeter />
-        {c?.type === "channel" && (
-          <button className="tbtn" onClick={() => ui.setModal({ type: "split", cid: c.id })} title="Split this channel into sub-threads, each with an owner and an agent"><SplitIcon /><span className="lb">Split</span></button>
+        {c && (
+          <button className="tbtn" onClick={() => ui.setModal({ type: "split", cid: c.id })} title={c.type === "channel" ? "Split this channel into sub-threads, each with an owner and an agent" : "Split this sub-thread into smaller sub-threads. They read its decisions; their own stay with them."}><SplitIcon /><span className="lb">Split</span></button>
+        )}
+        {c && (c.type === "thread" || childrenOf(ui.S, c.id).some((t) => !t.merged)) && (
+          <button className={`tbtn ${ui.side ? "on" : ""}`} onClick={() => {
+            if (ui.side) return ui.closeSide();
+            if (c.type === "thread") return ui.openSide(c.id);
+            const t = childrenOf(ui.S, c.id).find((x) => !x.merged);
+            if (t) ui.openSide(t.id);
+          }} title={ui.side ? "Close the side by side view" : c.type === "thread" ? "Open this sub-thread side by side with its parent" : "Open a sub-thread side by side with this channel"}><SideIcon /><span className="lb">{ui.side ? "Close split" : "Side by side"}</span></button>
         )}
         {c && (
           <button className="tbtn" onClick={() => ui.setModal({ type: "merge", scope: c.id })} title={c.type === "thread" ? "Merge this sub-thread's decisions" : "Wrap up the channel and merge every sub-thread"}><MergeIcon /><span className="lb">Merge</span></button>

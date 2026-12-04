@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Channel, PublicState } from "@/lib/types";
 import { Logo } from "./ui";
 
-const COLORS = [["#3b2a31", "#ffb3c1"], ["#1f3037", "#9fd8ea"], ["#2e2a3d", "#c8b6ff"], ["#2b3324", "#c4e39a"], ["#3a2f22", "#ffd08a"]];
+const COLORS = [["#2f272b", "#c9a5ad"], ["#222a2e", "#9db8c2"], ["#29273a", "#b0a7cc"], ["#272c23", "#adbf96"], ["#2f2a23", "#c9b38f"]];
 
 export function Join({ S, onJoin, toast }: { S: PublicState; onJoin: (n: string) => void; toast: { text: string } | null }) {
   const [name, setName] = useState("");
