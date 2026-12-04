@@ -31,13 +31,13 @@ const GUIDES: Guide[] = [
   {
     id: "split", title: "Split the work into sub-threads",
     what: "Each sub-thread gets an owner and its own AI agent. The agent posts proposals; the owner decides.",
-    steps: ["Open your channel and click Split in the top bar.", "Keep the suggested rows or write your own (name, what the agent works on, owner).", "Click Create. Each agent posts its first proposals within seconds."],
+    steps: ["Open your channel and click Split in the top bar.", "Keep the suggested rows or write your own (name, what the agent works on, owner).", "Click Create. The sub-threads start empty: open one and type what you want; its agent answers (no @ needed) and drafts cards for the owner."],
     go: (ui) => { const c = firstChannel(ui); if (c) { ui.go(c.id); ui.setModal({ type: "split", cid: c.id }); } }, goLabel: "Split a channel",
   },
   {
     id: "budget", title: "Catch a budget conflict",
     what: "When two sub-threads together spend more than the budget, Synapsis flags it at once and the channel owner picks.",
-    steps: ["In a hackathon team, the business-model and pitch-deck agents ask for HK$3,000 + HK$2,800 on a HK$5k budget.", "A Budget conflict card appears in the channel and on Home.", "As the channel owner, keep one. The other agent re-plans to fit what's left. Teammates can see it but can't decide it."],
+    steps: ["Give two sub-threads work that costs money, e.g. in business-model: Spend HK$3,000 on a landing page and ads; in pitch-deck: Hire a designer for the deck, HK$2,800.", "A Budget conflict card appears in the channel and on Home.", "As the channel owner, keep one. The other agent re-plans to fit what's left. Teammates can see it but can't decide it."],
     go: (ui) => ui.go("home"), goLabel: "Go to Home",
   },
   {
@@ -52,9 +52,9 @@ const GUIDES: Guide[] = [
     go: (ui) => ui.go("home"), goLabel: "Go to Home",
   },
   {
-    id: "steer", title: "Steer an agent with @",
-    what: "Talk to any agent by name. It answers from the team's approved decisions and revises its proposal.",
-    steps: ["Open a sub-thread.", "Type @ and pick the agent, for example: @Ideation pitch a product that stops decisions getting lost between Discord, Docs and ChatGPT", "Its new proposal replaces the old draft."],
+    id: "steer", title: "Talk to agents, here or from anywhere",
+    what: "In a sub-thread, just type: its agent answers. From any other chat, @ an agent by name to steer it. It answers from approved decisions and revises its cards.",
+    steps: ["Open a sub-thread.", "Type an instruction, e.g. Pitch three ideas that stop decisions getting lost between Discord, Docs and ChatGPT. From another chat, start it with @Ideation.", "Its new proposal replaces the old draft."],
     go: (ui) => { const t = firstThread(ui); if (t) ui.go(t.id); }, goLabel: "Open a sub-thread",
   },
   {
@@ -65,8 +65,8 @@ const GUIDES: Guide[] = [
   },
   {
     id: "joins", title: "Let an agent join in",
-    what: "By default agents reply only when @mentioned. Switch one to Joins in and it answers every message in its sub-thread.",
-    steps: ["Right panel → Members.", "Flip the switch next to an agent to Joins in.", "Send a message in its sub-thread without @: it replies."],
+    what: "An agent always answers in its own sub-thread. Switch it to Joins in and it also answers in the channel above, no @ needed.",
+    steps: ["Right panel → Members.", "Flip the switch next to an agent to Joins in.", "Send a message in the channel without @: it answers there."],
     go: (ui) => ui.setTab("members"), goLabel: "Open Members",
   },
   {
@@ -88,8 +88,8 @@ const GUIDES: Guide[] = [
   },
   {
     id: "merge", title: "Merge a sub-thread back",
-    what: "When a sub-thread is done, merge it into its parent. A summary card lands there and the sub-thread moves to the Archive.",
-    steps: ["Open a finished sub-thread → Merge.", "Review kept, still open and not kept, then Merge into its parent.", "Find it later under Archive at the bottom of the sidebar."],
+    what: "Like folding a side chat back into the main one: the sub-thread's agent writes a handoff (decisions, reasons, what's open) into the parent and its memory, and the sub-thread moves to the Archive.",
+    steps: ["Open a finished sub-thread → Merge.", "Review kept, still open and not kept, then Merge into its parent.", "The agent posts a Handoff in the parent; it's saved to the parent's Memory so its agents keep the context.", "Find it later under Archive at the bottom of the sidebar."],
   },
   {
     id: "export", title: "Export the plan",

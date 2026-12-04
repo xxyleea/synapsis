@@ -425,8 +425,17 @@ async function send(ctx: Ctx, me: string, cid: string, raw: string) {
   }
   const asked = new Set<string>();
   for (const r of mentions(s, text)) if (r.kind === "agent" && ctx.allow()) { asked.add(r.id); ctx.bg(agentRespond(ctx, r.id, m, cid)); }
-  // "Joins in" agents answer every message in their own sub-thread, no @ needed.
-  for (const a of Object.values(s.agents)) if (a.replyMode === "relevant" && a.threadId === cid && !asked.has(a.id) && ctx.allow()) ctx.bg(agentRespond(ctx, a.id, m, cid));
+  // "Joins in" agents also answer messages in the chats above their sub-thread.
+  for (const a of Object.values(s.agents)) {
+    if (a.replyMode !== "relevant" || !a.threadId || asked.has(a.id) || (s.conts[a.threadId] as Thread)?.merged) continue;
+    const own = a.threadId === cid;
+    if (!own && ancestors(s, a.threadId).includes(cid) && ctx.allow()) ctx.bg(agentRespond(ctx, a.id, m, cid, true));
+  }
+  // A sub-thread's own agent answers everything said there, unless the message is aimed at someone else.
+  const t0 = s.conts[cid];
+  if (t0?.type === "thread" && !t0.merged && !mentions(s, text).length) {
+    for (const aid of t0.agents) if (s.agents[aid] && !asked.has(aid) && ctx.allow()) ctx.bg(agentRespond(ctx, aid, m, cid));
+  }
   return { ok: true };
 }
 
@@ -522,7 +531,7 @@ async function confirmSplit(ctx: Ctx, me: string, msgId: string) {
       const sibs = parent ? [parent, ...descendants(s, parent).map((d) => d.id)] : [];
       const at = sibs.length ? Math.max(...sibs.map((id) => s.threadOrder.indexOf(id))) + 1 : s.threadOrder.length;
       s.threadOrder.splice(at, 0, tid);
-      sys(s, tid, `Sub-thread of ${parent ? "↳ " + (s.conts[parent] as Thread).name : "#" + (s.conts[c.channel] as Channel).name}, created by ${nameOf(s, me)}. It reads its parent's decisions; its siblings don't read its own. Owner: ${nameOf(s, it.owner)}. Agent: ${h} Agent.`);
+      sys(s, tid, `Sub-thread of ${parent ? "↳ " + (s.conts[parent] as Thread).name : "#" + (s.conts[c.channel] as Channel).name}, created by ${nameOf(s, me)}. It reads its parent's decisions; its siblings don't read its own. Owner: ${nameOf(s, it.owner)}. Agent: ${h} Agent.${s.template === "demo" ? "" : ` It waits for your instructions: tell it here what to work on, no @ needed.`}`);
       out.push({ tid, aid });
     }
     sys(s, home, `${nameOf(s, me)} confirmed the split: ${out.map((o) => "#" + (s.conts[o.tid] as Thread).name).join(", ")}`, { card: { type: "threads", ids: out.map((o) => o.tid) } });
@@ -530,7 +539,11 @@ async function confirmSplit(ctx: Ctx, me: string, msgId: string) {
     return out;
   });
   if (!made) return { error: "That split was already handled." };
-  made.forEach((o, i) => ctx.bg(firstPass(ctx, o.aid, o.tid, i)));
+  // Only the scripted campus demo starts its agents on their own; everywhere else a new sub-thread
+  // stays empty until someone tells its agent what to do.
+  const s1 = (await load(ctx.slug))!.state;
+  if (s1.template === "demo") made.forEach((o, i) => ctx.bg(firstPass(ctx, o.aid, o.tid, i)));
+  else await mutate(ctx.slug, (s) => made.forEach((o) => { if (s.agents[o.aid]) s.agents[o.aid].status = "idle"; }));
   return { ok: true };
 }
 
@@ -554,7 +567,7 @@ async function firstPass(ctx: Ctx, aid: string, tid: string, i: number) {
 }
 
 // ------------------------------------------------------------------ agents replying
-async function agentRespond(ctx: Ctx, aid: string, m: Msg, fromCid: string) {
+async function agentRespond(ctx: Ctx, aid: string, m: Msg, fromCid: string, here = false) {
   const s = (await load(ctx.slug))!.state;
   const a = s.agents[aid];
   if (!a) return;
@@ -577,24 +590,31 @@ async function agentRespond(ctx: Ctx, aid: string, m: Msg, fromCid: string) {
   if (s.template === "demo" && /\b(build|code)/.test(a.task)) return codeAgentSteer(ctx, aid, m, fromCid);
   // Hackathon: a quoted wording change to an open PR is handled like the demo; anything else goes to the live model.
   if (s.template === "build" && isCodeAgent(s, aid) && /["“'][^"”']{3,80}["”']/.test(m.text) && s.conts[where].messages.some((x) => x.card?.type === "code" && x.card.state === "open")) return codeAgentSteer(ctx, aid, m, fromCid);
-  const steered = fromCid !== where ? { cid: fromCid, by: m.author! } : null;
+  // "Joins in" agents answering a message in a parent chat reply right there, not in their sub-thread.
+  const steered = !here && fromCid !== where ? { cid: fromCid, by: m.author! } : null;
   if (steered) await mutate(ctx.slug, (st) => { sys(st, fromCid, `→ ${nameOf(st, m.author)} steered ${a.name} in #${(st.conts[where] as Thread).name}`, { card: { type: "jump", cid: where } }); });
   const clean = m.text.replace(/@\w+/g, "").trim();
-  await agentSay(ctx, aid, where, async () => {
+  await agentSay(ctx, aid, here ? fromCid : where, async () => {
     const st = (await load(ctx.slug))!.state;
     const mine = Object.values(st.findings).filter((f) => f.author === aid && (f.status === "draft" || f.status === "skipped"));
-    const raw = await callModel(ctx, a, agentSystem(st, a), `Your current draft findings:\n${mine.map((f) => `- ${f.text}${f.amount ? ` (${money(f.amount)}, tag ${f.tag})` : ""}`).join("\n") || "(none)"}\n\nRecent messages in your sub-thread:\n${recent(st, where)}\n\n${nameOf(st, m.author)} says: "${m.text}"\n\nReply ONLY with JSON: {"reply":"1-2 sentences","finding": null or {"kind":"...","text":"one sentence under 25 words","tag":"budget" or null,"amount": number or null,"suggest":{"verdict":"keep|reject","why":"under 12 words"}}}. For "suggest", review it like a critical teammate, not its author: say reject when it is vague, repeats or contradicts an approved decision, is out of scope for the goal and deadline, or costs more than it returns. Do not default to keep. If the message changes one of your drafts, return the revised version as "finding" (same tag).`, 500);
-    const j = parseJSON<{ reply?: string; finding?: FindingIn }>(raw);
+    const raw = await callModel(ctx, a, agentSystem(st, a), `Your current draft findings:\n${mine.map((f) => `- ${f.text}${f.amount ? ` (${money(f.amount)}, tag ${f.tag})` : ""}`).join("\n") || "(none)"}\n\nRecent messages in your sub-thread:\n${recent(st, where)}\n\n${nameOf(st, m.author)} says: "${m.text}"\n\nReply ONLY with JSON: {"reply":"1-2 sentences","findings":[{"kind":"Decision|Recommendation|Risk|Open question","text":"one sentence under 25 words","tag":"budget" or null,"amount": number or null,"suggest":{"verdict":"keep|reject","why":"under 12 words"}}]}. Work only from what people asked for here and what the team approved: never invent a task nobody gave you. If they give you work, propose 1-3 concrete cards. If they are only chatting or asking a question, answer it and return "findings": []. If they mention a cost, use tag "budget" with that amount. For "suggest", review it like a critical teammate, not its author: say reject when it is vague, repeats or contradicts an approved decision, is out of scope for the goal and deadline, or costs more than it returns. Do not default to keep. If the message changes one of your drafts, return the revised version (same tag).`, 700);
+    const j = parseJSON<{ reply?: string; findings?: FindingIn[]; finding?: FindingIn }>(raw);
     if (j?.reply) {
-      const f = cleanFinding(j.finding);
-      return { text: String(j.reply), findings: f ? [f] : [], supersedeTag: f?.tag ?? null, supersedeReason: `revised after ${nameOf(st, m.author)} steered it` };
+      const fs = (Array.isArray(j.findings) ? j.findings : j.finding ? [j.finding] : []).map(cleanFinding).filter(Boolean).slice(0, 3) as FindingIn[];
+      const revTag = fs.find((f) => f.tag && mine.some((x) => x.tag === f.tag))?.tag;
+      return { text: String(j.reply), findings: fs, supersedeTag: revTag ?? undefined, supersedeReason: `revised after ${nameOf(st, m.author)} steered it` };
     }
     // scripted fallback
     if (/growth/.test(a.task) && /hku/i.test(m.text)) {
       return { text: `Got it, ${nameOf(st, m.author)}. Starting with HKU only and expanding once sign-ups hit 500. Budget stays ${money(35000)}.`, findings: [{ kind: "Recommendation", text: "Campus ambassadors at HKU first; expand to CUHK and HKUST once sign-ups hit 500", tag: "budget", amount: 35000 }], supersedeTag: "budget", supersedeReason: `revised after ${nameOf(st, m.author)} steered it` };
     }
     if (tps.length) return { text: `Got it. Updated my ${a.task} draft: ${tps.map((tp) => `${tp.tag} = ${tp.value}`).join(", ")}.`, findings: tps.map((tp) => ({ kind: "Decision", text: `${cap1(tp.tag)}: ${tp.value} (asked by ${nameOf(st, m.author)})`, tag: tp.tag })), supersedeTag: tps[0].tag };
-    return { text: `On it. I'll fold that into the ${a.task} draft.` };
+    // No model: turn a plain instruction into a card, with its cost if it names one.
+    const cost = clean.match(/HK\$\s?([\d,.]+)\s*(k)?/i);
+    const amount = cost ? Math.round(parseFloat(cost[1].replace(/,/g, "")) * (cost[2] ? 1000 : 1)) : null;
+    if (/\?\s*$/.test(clean) || clean.split(/\s+/).length < 4) return { text: `Noted. Tell me what you want on ${a.task} and I'll draft it as a card for ${nameOf(st, (st.conts[where] as Thread).ownerId)} to approve.` };
+    const text = cap1(clean.replace(/^(please|can you|could you|let'?s)\s+/i, "")).slice(0, 200);
+    return { text: `Drafted it as a card for ${nameOf(st, (st.conts[where] as Thread).ownerId)} to approve.`, findings: [{ kind: "Recommendation", text, tag: amount ? "budget" : null, amount }], supersedeTag: amount && mine.some((x) => x.tag === "budget") ? "budget" : undefined, supersedeReason: `revised after ${nameOf(st, m.author)} steered it` };
   }, { replyTo: m.id, steeredFrom: steered }, 900);
 }
 
@@ -817,8 +837,8 @@ async function resolveInstr(ctx: Ctx, me: string, msgId: string, i: number) {
 }
 
 /** Folds sub-threads back into their channel: one summary card there, each sub-thread marked merged (still readable, can be reopened). */
-function mergeThreads(ctx: Ctx, me: string, cid: string, tids: string[], scope: string, summary: string) {
-  return mutate(ctx.slug, (s) => {
+async function mergeThreads(ctx: Ctx, me: string, cid: string, tids: string[], scope: string, summary: string) {
+  const res = await mutate(ctx.slug, (s) => {
     const ch = s.conts[cid] ? cid : s.channelOrder[0];
     const ts = tids.map((id) => s.conts[id] as Thread).filter((t) => t?.type === "thread" && ancestors(s, t.id).includes(ch) && !t.merged);
     const groups = ts.map((t) => ({ tid: t.id, kept: t.findings.filter((id) => s.findings[id]?.status === "approved"), open: t.findings.filter((id) => ["draft", "skipped"].includes(s.findings[id]?.status)).length }));
@@ -830,8 +850,63 @@ function mergeThreads(ctx: Ctx, me: string, cid: string, tids: string[], scope: 
       sys(s, t.id, `${nameOf(s, me)} merged this sub-thread into ${into}. Its decisions live in team memory.`);
     }
     log(s, me, "merge", `${nameOf(s, me)} merged ${ts.length ? ts.map((t) => "↳ " + t.name).join(", ") : scope} into ${into}: ${summary}`);
-    return { ok: true };
+    return { ok: true as const, ch, tids: ts.map((t) => t.id) };
   });
+  if (res.ok) for (const tid of res.tids) ctx.bg(handoff(ctx, tid, res.ch));
+  return { ok: true };
+}
+
+/**
+ * Like folding a side chat back into the main one: the merged sub-thread's agent writes a handoff
+ * (what was decided, what's still open, what the parent should know). It's posted in the parent and
+ * saved to the parent's memory, so the parent's agents and its other sub-threads carry it forward.
+ */
+async function handoff(ctx: Ctx, tid: string, into: string) {
+  const s = (await load(ctx.slug))!.state;
+  const t = s.conts[tid] as Thread;
+  const a = s.agents[t.agents[0]];
+  if (!t || !a) return;
+  const all = [t, ...descendants(s, tid)];
+  const fs = all.flatMap((x) => x.findings.map((id) => s.findings[id]).filter(Boolean));
+  const kept = fs.filter((f) => f.status === "approved");
+  const open = fs.filter((f) => f.status === "draft" || f.status === "skipped");
+  const dropped = fs.filter((f) => f.status === "rejected");
+  const where = (s.conts[into].type === "thread" ? "↳ " : "#") + s.conts[into].name;
+  const raw = await callModel(ctx, a, agentSystem(s, a),
+    `↳ ${t.name} is being merged back into ${where}. Write the handoff the people and agents in ${where} need.
+
+Approved:
+${kept.map((f) => `- ${f.text}${f.amount ? ` (${money(f.amount)})` : ""}`).join("\n") || "(none)"}
+Still open:
+${open.map((f) => `- ${f.text}`).join("\n") || "(none)"}
+Rejected:
+${dropped.map((f) => `- ${f.text}`).join("\n") || "(none)"}
+
+Conversation:
+${recent(s, tid, 30)}
+
+Reply ONLY with JSON: {"summary":"2 sentences: what this sub-thread set out to do and where it landed","points":["3-5 points, each under 20 words: decisions with their reasons, constraints the parent must keep in mind, and what is still open"]}`, 700);
+  const j = parseJSON<{ summary?: string; points?: string[] }>(raw);
+  const summary = j?.summary ? String(j.summary) : `↳ ${t.name} worked on ${t.task}. ${kept.length} decision${kept.length === 1 ? "" : "s"} approved, ${open.length} still open.`;
+  const points = Array.isArray(j?.points) && j!.points.length ? j!.points.map(String).slice(0, 6)
+    : [...kept.map((f) => `Decided: ${f.text}${f.amount ? ` (${money(f.amount)})` : ""}`), ...open.map((f) => `Still open: ${f.text}`), ...dropped.slice(0, 2).map((f) => `Ruled out: ${f.text}`)].slice(0, 6);
+  const body = `${summary}
+${points.map((p) => `• ${p}`).join("\n")}`;
+  await agentSay(ctx, a.id, into, async () => ({
+    text: `Handoff from ↳ ${t.name}:
+${body}`,
+    after: (st: ServerState) => {
+      const files = (st.files ||= {});
+      const id = uid(st, "file");
+      const text = `# Handoff from ↳ ${t.name}
+
+${body}
+`;
+      files[id] = { id, kind: "note", name: `handoff-${t.name}.md`, text, size: text.length, addedBy: a.id, at: Date.now(), scope: st.conts[into].type === "thread" ? into : null };
+      for (const x of all) for (const aid of x.agents) if (st.agents[aid]) st.agents[aid].status = "idle";
+      log(st, a.id, "memory", `${a.name} handed off ↳ ${t.name} to ${where}; saved to memory`);
+    },
+  }), {}, 900);
 }
 
 /** A new top-level channel with its own goal, owner and (optional) budget cap. */

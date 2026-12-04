@@ -54,27 +54,30 @@ In `#hackathon` click **Split**. The rows are pre-filled:
 | build | Utku | Sun 10:00 |
 
 Click **Create 4 sub-threads**. Each one gets its own agent: Ideation, Business, Pitch and Code.
+The sub-threads start **empty**: an agent does nothing until its owner tells it what to work on. In a sub-thread you just type; its own agent answers, no @ needed.
 
-## 5. Ideation, live
+> "Nothing happens until we say what we want. The agents work from our instructions, not from a guess at the thread name."
 
-Open `↳ ideation`. The Ideation Agent posts first ideas from the model. Steer it toward Synapsis:
+## 5. Ideation
 
-`@Ideation our pain: in group projects decisions get lost between Discord, Google Docs and ChatGPT. Pitch a product that fixes that with shared AI agents.`
+Open `↳ ideation` and type:
 
-When it proposes the idea, approve it on the card.
+`Our pain: in group projects decisions get lost between Discord, Google Docs and ChatGPT. Pitch three product ideas that fix it with shared AI agents.`
+
+The agent answers and drafts up to three cards, each with an AI suggestion to keep or reject. Approve the one that's Synapsis.
 
 > "That decision is now team memory. Every other agent can see it."
 
 ## 6. Budget conflict
 
-The Business and Pitch agents ask for more than HK$5k:
-- landing page and Instagram ads, HK$3,000
-- a freelance designer for the deck and video, HK$2,800
+Give two agents work that costs money:
+- `↳ business-model`: `Spend HK$3,000 on a landing page and Instagram ads to test the waitlist before demo day.`
+- `↳ pitch-deck` (Utku): `Hire a freelance designer for the deck and a 90-second demo video, HK$2,800.`
 
-A **Budget conflict** card appears in `#hackathon` and on **Home**.
+Together that's HK$5,800 on a HK$5k budget. A **Budget conflict** card appears in `#hackathon` and on **Home**.
 
 - Show Utku's window: he can see it, but Lia owns the channel, so it's her call.
-- Lia keeps **business-model**. The Pitch Agent re-plans live to fit the HK$2,000 that's left (for example, Utku makes the deck himself).
+- Lia keeps **business-model**. The Pitch Agent re-plans live to fit the HK$2,000 that's left.
 
 **Split view:** open `↳ pitch-deck` → **Side by side** in the top bar. `#hackathon` stays open on the left while you watch the Pitch agent re-plan on the right. (You can also hover any sub-thread in the sidebar → the split icon.) Close it with ×.
 
@@ -90,9 +93,9 @@ Keeping **business-model** approves the HK$3,000 landing page and ads. The Code 
 
 ## 7. Business model
 
-Open `↳ business-model` and ask:
+In `↳ business-model`, ask:
 
-`@Business who pays, and how much? Students are broke, so give me a freemium model and one number we can say on stage.`
+`Who pays, and how much? Students are broke, so give me a freemium model and one number we can say on stage.`
 
 Approve what you like. Reject one card, so the audience sees that rejected ideas don't enter memory.
 
@@ -102,9 +105,9 @@ Click **Home**. *"N decisions in M threads need you."* Work through them with �
 
 ## 9. Pitch deck
 
-Utku opens `↳ pitch-deck`:
+Utku, in `↳ pitch-deck`:
 
-`@Pitch write the 6-slide outline: problem, solution, demo, business model, market, ask. Use what we've approved.`
+`Write the 6-slide outline: problem, solution, demo, business model, market, ask. Use what we've approved.`
 
 The agent builds on the approved idea and business model. Approve the outline.
 
@@ -126,8 +129,13 @@ The agent stops and asks who to follow. Utku owns build, so he picks.
 
 ## 12. Merge and archive
 
-Open `↳ frontend` → **Merge** → **Merge into ↳ build**.
-A summary card lands in build, and frontend moves to the **Archive** at the bottom of the sidebar.
+First give frontend some work: in `↳ frontend` type `Plan the Home dashboard: one decision at a time, keyboard shortcuts.` and approve a card.
+
+Then `↳ frontend` → **Merge** → **Merge into ↳ build**. This works like folding a side chat back into the main one:
+1. A summary card (kept, still open) lands in build.
+2. The Frontend Agent posts a **Handoff from ↳ frontend** in build: what it set out to do, where it landed, the decisions with their reasons, and what's still open.
+3. The handoff is saved to build's **Memory** (`handoff-frontend.md`), so build's agent and its other sub-threads carry it forward. Ask in build: `What did frontend decide?`
+4. Frontend moves to the **Archive** at the bottom of the sidebar. **Reopen** brings it back.
 
 ## 13. Export the plan
 
@@ -150,5 +158,6 @@ Create a new server from the landing page; each run starts from scratch. To reus
 ## If something goes wrong
 
 - **Agents give generic one-liners:** the key or the model id is wrong. Open the token pill to see the last error.
-- **No budget conflict:** the sub-threads need "business" and "pitch" in their task and a budget in the channel goal. Use the pre-filled rows.
+- **No budget conflict:** both instructions need a HK$ amount, and the channel goal needs a budget (`· budget HK$5k`).
+- **The Code Agent PR doesn't appear:** the kept business-model card must mention a landing page or the waitlist.
 - **Calls stop:** you reached `SYNAPSIS_MAX_CALLS` (default 150). Raise it in `.env.local`.

@@ -425,7 +425,7 @@ export function AgentModal({ aid }: { aid: string }) {
         <dt>Usage</dt><dd>{u ? `${u.tokens.toLocaleString("en-US")} tokens · ${u.calls} calls` : "No model calls yet"}</dd>
       </dl>
       <div className="card2" style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <div style={{ flex: 1 }}><b style={{ fontSize: 13 }}>{on ? "Joins in" : "On @mention"}</b><div className="mut" style={{ fontSize: 12 }}>{on ? "Replies to every message in its sub-thread, no @ needed." : "Reads along and replies only when asked."}</div></div>
+        <div style={{ flex: 1 }}><b style={{ fontSize: 13 }}>{on ? "Joins in" : "On @mention"}</b><div className="mut" style={{ fontSize: 12 }}>{on ? "Answers in its sub-thread and in the chats above it, no @ needed." : "Answers in its own sub-thread; anywhere else only when @mentioned."}</div></div>
         <button className={`sw ${on ? "on" : ""}`} aria-label="Toggle replies" onClick={() => ui.api("setReply", { aid, mode: on ? "mention" : "relevant" })} />
       </div>
       <div className="mf"><button className="btn ghost" onClick={() => ui.setModal(null)}>Close</button></div>

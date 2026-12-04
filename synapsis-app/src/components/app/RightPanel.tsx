@@ -87,12 +87,12 @@ function Members() {
               </div>
               <span className={`tg ${on ? "keep" : ""}`}>{on ? "Joins in" : "On @mention"}<button className={`sw ${on ? "on" : ""}`} aria-label={`${a.name}: ${on ? "joins in when relevant" : "replies on @mention"}`} onClick={async () => {
                 const r = await ui.api("setReply", { aid: a.id, mode: on ? "mention" : "relevant" });
-                if (r.ok) ui.toast(on ? `${a.name} now replies only when @mentioned.` : `${a.name} will reply to every message in its sub-thread.`, "info");
+                if (r.ok) ui.toast(on ? `${a.name} now answers outside its sub-thread only when @mentioned.` : `${a.name} will also answer in the chats above its sub-thread.`, "info");
               }} /></span>
             </div>
           );
         })}
-        <div className="note">Every agent reads along. <b style={{ color: "var(--mut)" }}>Joins in</b>: it replies to every message in its sub-thread and revises when a decision changes its work. <b style={{ color: "var(--mut)" }}>On @mention</b>: it replies only when asked.</div>
+        <div className="note">Every agent reads along. <b style={{ color: "var(--mut)" }}>Joins in</b>: it also answers in the chats above its sub-thread, and revises when a decision changes its work. <b style={{ color: "var(--mut)" }}>On @mention</b>: it answers in its own sub-thread; anywhere else only when @mentioned.</div>
       </div>
       <div className="rf quietf"><button className="btn quiet" onClick={() => ui.setModal({ type: "settings" })}>+ Invite or add an agent</button></div>
     </>

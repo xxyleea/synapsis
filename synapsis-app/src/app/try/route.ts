@@ -4,8 +4,9 @@ import { makeTryServer } from "@/lib/engine";
 
 export const maxDuration = 60;
 
-export async function GET(req: Request) {
+export async function GET() {
   const { slug, ctx } = await makeTryServer();
   after(() => ctx.drain());
-  return Response.redirect(new URL(`/s/${slug}?try=1`, req.url), 303);
+  // A relative Location: behind Render's proxy req.url says localhost:10000, not the public host.
+  return new Response(null, { status: 303, headers: { location: `/s/${slug}?try=1` } });
 }
