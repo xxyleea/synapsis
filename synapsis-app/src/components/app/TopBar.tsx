@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type { Channel, Thread } from "@/lib/types";
-import { money, nameOf } from "@/lib/decisions";
+import { modelFor, money, nameOf } from "@/lib/decisions";
 import { Avatar, SideIcon, fmtCost, fmtTok, useUI } from "./ui";
 import { childrenOf } from "@/lib/tree";
 
@@ -68,7 +68,7 @@ function TokenMeter() {
           <div className="bar thin" title={`${u.calls} of ${S.mode.cap} calls`}><i className="p" style={{ width: `${pct}%` }} /></div>
           <div className="bl"><span>Call cap for this server</span><span>{Math.max(0, S.mode.cap - u.calls)} left</span></div>
           <div className="meta">
-            <span>Default model: <span className="mono">{S.mode.defaultModel}</span></span>
+            <span>Model: <span className="mono">{modelFor(S, null)}</span>{Object.keys(S.keys).length ? (S.keys[ui.me] ? " · on your key" : " · on a teammate's key") : S.mode.serverKey ? " · server key" : ""}</span>
             <span>Storage: {S.mode.storage === "supabase" ? "Supabase (saved)" : "local memory (resets on restart)"}</span>
             {u.lastError && <span className="e">Last call failed: {u.lastError}</span>}
           </div>

@@ -115,7 +115,7 @@ export function titleOf(S: PublicState, i: Item) {
 }
 
 export function kindLabel(i: Item): { text: string; cls: "acc" | "bad" } {
-  if (i.kind === "finding") return { text: "Proposal", cls: "acc" };
+  if (i.kind === "finding") return { text: i.finding.options?.length ? "Choice" : "Proposal", cls: "acc" };
   if (i.kind === "clash") return { text: "Instruction clash", cls: "bad" };
   if (i.kind === "pr") return { text: i.part === "copy" ? "Copy and look" : "Code review", cls: "acc" };
   if (i.conflict.kind === "time") return { text: "Time conflict", cls: "bad" };
@@ -134,3 +134,11 @@ export function threadStatus(S: PublicState, items: Item[], tid: string): Thread
   return "idle";
 }
 export const STATUS_LABEL: Record<ThreadStatus, string> = { conflict: "in conflict", waiting: "waiting on a decision", working: "working", done: "done", idle: "idle" };
+
+/** The model an agent's calls actually use, mirroring the server: its own model, else the model of
+ *  the key it runs on (its owner's, else any member's), else the server default. */
+export function modelFor(S: PublicState, a: { model: string | null; ownerId: string | null } | null): string {
+  if (a?.model) return a.model;
+  const who = a?.ownerId && S.keys[a.ownerId] ? a.ownerId : Object.keys(S.keys).find((p) => S.keys[p]);
+  return (who && S.models?.[who]) || S.mode.defaultModel;
+}

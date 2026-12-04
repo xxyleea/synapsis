@@ -83,8 +83,11 @@ Together that's HK$5,800 on a HK$5k budget. A **Budget conflict** card appears i
 
 ## 6b. The Code Agent ships it (code blocks)
 
-Keeping **business-model** approves the HK$3,000 landing page and ads. The Code Agent in `↳ build` picks it up by itself:
-1. A **→ Code Agent picked this up** line appears in business-model. Click it to jump to `↳ build`.
+Utku tells the Code Agent to build, from `#hackathon` or straight in `↳ build`:
+
+`@Code build a prototype of our waitlist landing page`
+
+1. The agent says it's reading the repo and the approved decisions. (From `#hackathon`, a **→ asked Code Agent to build** line jumps you to `↳ build`.)
 2. The **PR #7 · Waitlist landing page** card shows a summary, a preview of the page, and **Read 4 files · edited 3 · ran tests · passed**. Click that line to open the code steps (files and lines changed, test run).
 3. **Plain-words change:** Lia types `@Code make the headline say "Your team's decisions, in one place"`. The preview updates, and the copy approval resets.
 4. **Two approvals:** Lia clicks **Approve copy & look** (she owns the channel), and Utku clicks **Code** (he owns build). When both are in, it shows **PR #7 merged**, and the decision in Memory shows *shipped*.
@@ -159,5 +162,6 @@ Create a new server from the landing page; each run starts from scratch. To reus
 
 - **Agents give generic one-liners:** the key or the model id is wrong. Open the token pill to see the last error.
 - **No budget conflict:** both instructions need a HK$ amount, and the channel goal needs a budget (`· budget HK$5k`).
-- **The Code Agent PR doesn't appear:** the kept business-model card must mention a landing page or the waitlist.
+- **The Code Agent PR doesn't appear:** the message must @Code and say build, make, create or prototype. It builds once per server; make a new server to show it again.
+- **A card offers options:** when an agent asks you to choose (A or B), it shows one button per option. Click the one you want; that becomes the decision.
 - **Calls stop:** you reached `SYNAPSIS_MAX_CALLS` (default 150). Raise it in `.env.local`.

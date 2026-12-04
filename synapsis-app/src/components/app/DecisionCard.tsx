@@ -34,7 +34,7 @@ export function DecisionCard({ item, size, primary, actRef, before }: {
   const mine = isMine(item, me);
   const big = size === "big";
 
-  const opts: unknown[] = item.kind === "conflict" ? (item.conflict.kind === "time" ? item.conflict.choices || [] : conflictOptions(item)) : item.kind === "clash" ? item.card.opts : [];
+  const opts: unknown[] = item.kind === "conflict" ? (item.conflict.kind === "time" ? item.conflict.choices || [] : conflictOptions(item)) : item.kind === "clash" ? item.card.opts : item.kind === "finding" ? item.finding.options || [] : [];
   const sel = Math.min(ui.sel[item.id] ?? 0, Math.max(0, opts.length - 1));
 
   async function run(fn: () => Promise<unknown>) {
@@ -47,7 +47,11 @@ export function DecisionCard({ item, size, primary, actRef, before }: {
       setBusy(false);
     }
   }
-  const confirm = () => run(async () => {
+  const pick = (i: number) => run(async () => {
+    const o = item.kind === "finding" ? item.finding.options?.[i] : null;
+    if (o) await ui.decide("choose", { fid: item.id, i }, { cid: item.cid, win: true, msg: `Going with “${o}”. Saved to team memory.` });
+  });
+  const confirm = () => item.kind === "finding" && item.finding.options?.length ? pick(sel) : run(async () => {
     if (item.kind === "finding") {
       const v = edRef.current?.value.trim();
       if (editing && v && v !== item.finding.text) await ui.api("edit", { fid: item.id, text: v });
@@ -124,7 +128,15 @@ export function DecisionCard({ item, size, primary, actRef, before }: {
       : big ? <div style={{ fontWeight: 600, fontSize: 16, flex: 1 }}>{f.text}</div> : <div className="t">{f.text}</div>;
     const suggest = f.suggest && <div className={big ? "sg" : "s"} style={big ? undefined : { marginTop: 6 }}>AI suggests <b className={f.suggest.verdict} style={big ? undefined : { color: f.suggest.verdict === "keep" ? "var(--ok)" : "var(--bad)" }}>{f.suggest.verdict}</b>: {f.suggest.why}</div>;
     const sentBack = f.reason?.startsWith("sent back") && <div className={big ? "sg" : "s"}>{f.reason}</div>;
-    const acts = mine ? (
+    const choice = !!f.options?.length;
+    const acts = mine && choice ? (
+      <div className={big ? "fa" : "acts"} style={{ flexWrap: "wrap" }}>
+        {f.options!.map((o, i) => <button key={i} className={big ? `btn lg ${i === sel ? "" : "ghost"}` : `btn sm ${i === sel && primary ? "" : "ghost"}`} disabled={busy} onClick={() => pick(i)}>{o}</button>)}
+        <button className="lnk" disabled={busy} onClick={reject}>Reject all</button>
+        {!item.later && <button className="lnk" disabled={busy} onClick={later}>Later</button>}
+        {keys(true)}
+      </div>
+    ) : mine ? (
       <div className={big ? "fa" : "acts"}>
         <button className={btnCls} disabled={busy} onClick={confirm}>{editing ? "Save & approve" : "Approve"}</button>
         {!editing && <button className="lnk" onClick={() => setEditing(true)}>Edit</button>}
@@ -136,15 +148,15 @@ export function DecisionCard({ item, size, primary, actRef, before }: {
     ) : waitNote;
     if (big) return (
       <>
-        <h2>{nameOf(S, f.author)} proposes</h2>
-        <div className="sub2">Approve it and every agent builds on it from now on.</div>
+        <h2>{nameOf(S, f.author)} {choice ? "needs a choice" : "proposes"}</h2>
+        <div className="sub2">{choice ? "Pick one. Every agent builds on it from now on." : "Approve it and every agent builds on it from now on."}</div>
         <div className="big1"><Avatar id={f.author} size="lg" />{text}{f.amount ? <span className="a">{money(f.amount, cur)}</span> : <span className="a dim" style={{ fontSize: 13 }}>no cost</span>}</div>
         {suggest}{sentBack}{acts}
       </>
     );
     return (
       <div className={`ic ${primary && mine ? "need" : ""}`}>
-        <div className="row"><div style={{ flex: 1, minWidth: 0 }}>{text}<div className="s">{f.kind} · {nameOf(S, f.author)}{item.later ? " · saved for later" : ""}{f.edited ? " · edited" : ""}</div></div>{f.amount ? <span className="a">{money(f.amount, cur)}</span> : null}</div>
+        <div className="row"><div style={{ flex: 1, minWidth: 0 }}>{text}<div className="s">{choice ? "Choose one" : f.kind} · {nameOf(S, f.author)}{item.later ? " · saved for later" : ""}{f.edited ? " · edited" : ""}</div></div>{f.amount ? <span className="a">{money(f.amount, cur)}</span> : null}</div>
         {suggest}{sentBack}{acts}
       </div>
     );

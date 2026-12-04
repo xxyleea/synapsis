@@ -111,17 +111,20 @@ interface FindingIn {
   tag?: string | null;
   amount?: number | null;
   suggest?: { verdict?: string; why?: string } | null;
+  options?: unknown;
 }
 function cleanFinding(f: FindingIn | null | undefined): FindingIn | null {
   if (!f || !f.text) return null;
   const tag = f.tag ? String(f.tag).toLowerCase() : null;
   const amount = f.amount != null && !isNaN(Number(f.amount)) && Number(f.amount) > 0 ? Math.round(Number(f.amount)) : null;
+  const opts = Array.isArray(f.options) ? f.options.map((o) => String(o).trim().slice(0, 120)).filter(Boolean).slice(0, 4) : [];
   return {
     kind: KINDS.includes(f.kind as FindingKind) ? f.kind : "Recommendation",
     text: String(f.text).slice(0, 240),
     tag: tag === "budget" && amount ? "budget" : tag && tag !== "null" ? tag : null,
     amount: tag === "budget" ? amount : null,
     suggest: f.suggest && (f.suggest.verdict === "keep" || f.suggest.verdict === "reject") ? f.suggest : null,
+    ...(opts.length >= 2 ? { options: opts, kind: "Decision" } : {}),
   };
 }
 
@@ -139,7 +142,8 @@ function addFinding(s: ServerState, tid: string, author: string, msgId: string, 
     tag: f.tag ?? null,
     amount: f.amount ?? null,
     status: "draft",
-    suggest: (f.suggest as Finding["suggest"]) || suggestFor(s, t.channelId, f.tag ?? null, f.amount ?? null, f.text || "", f.kind || ""),
+    ...(Array.isArray(f.options) && f.options.length >= 2 ? { options: f.options as string[] } : {}),
+    suggest: Array.isArray(f.options) && f.options.length >= 2 ? null : (f.suggest as Finding["suggest"]) || suggestFor(s, t.channelId, f.tag ?? null, f.amount ?? null, f.text || "", f.kind || ""),
     decidedBy: null,
     decidedAt: null,
     reason: null,
@@ -324,18 +328,6 @@ export async function createServer(name: string, template: "demo" | "blank" | "b
   return slug;
 }
 
-/** Checks the caller's saved key: lists its models and makes one tiny call with the chosen model. */
-async function testKey(ctx: Ctx, me: string) {
-  const row = await load(ctx.slug);
-  const key = row?.state.secrets[me];
-  if (!key) return { error: "Save a key first." };
-  const { ids, error } = await listModels(key);
-  const model = row!.state.models?.[me] || DEFAULT_MODEL;
-  // Room to think: reasoning models (e.g. deepseek-v4-flash) spend tokens before they answer.
-  const r = await ask(key, model, "Reply with the single word OK.", "Ping", 400);
-  return { ok: true, models: ids, listError: error, model, works: !r.error && r.text !== null, callError: r.error };
-}
-
 export function toPublic(s: ServerState, version: number): PublicState {
   const { secrets, ...rest } = s;
   const keys: Record<string, boolean> = {};
@@ -394,6 +386,7 @@ export async function act(ctx: Ctx, me: string, b: Body): Promise<Record<string,
     case "reject": return decide(ctx, me, [str("fid")], "rejected", str("reason") || "rejected by the team");
     case "rejectMany": return decide(ctx, me, (b.fids as string[]) || [], "rejected", "rejected in the merge report");
     case "skip": return decide(ctx, me, [str("fid")], "skipped");
+    case "choose": return chooseOption(ctx, me, str("fid"), Number(b.i));
     case "edit": return editFinding(ctx, me, str("fid"), str("text"));
     case "resolve": return resolveConflict(ctx, me, str("conflict"), str("keep"));
     case "resolveInstr": return resolveInstr(ctx, me, str("msg"), Number(b.i));
@@ -416,7 +409,7 @@ export async function act(ctx: Ctx, me: string, b: Body): Promise<Record<string,
     case "setReply": return mutate(ctx.slug, (s) => { const a = s.agents[str("aid")]; if (!a) return { error: "No such agent." }; a.replyMode = str("mode") === "relevant" ? "relevant" : "mention"; return { ok: true }; });
     case "saveKey": return mutate(ctx.slug, (s) => { const k = str("key").trim(); if (k) s.secrets[me] = k; else { delete s.secrets[me]; delete s.models?.[me]; } return { ok: true }; });
     case "setModel": return mutate(ctx.slug, (s) => { const m = str("model").trim().slice(0, 80); (s.models ||= {}); if (m) s.models[me] = m; else delete s.models[me]; return { ok: true }; });
-    case "testKey": return testKey(ctx, me);
+    case "listModels": return listModels("").then((r) => ({ ok: true, models: r.ids }));
     case "createAgent": return createAgent(ctx, me, b);
     case "handover": return handover(ctx, me, str("tid"), str("to"));
     case "reset": return reset(ctx, me);
@@ -577,7 +570,7 @@ async function firstPass(ctx: Ctx, aid: string, tid: string, i: number) {
   await agentSay(ctx, aid, tid, async () => {
     if (fixKey) return { text: `First pass on ${a.task}:`, findings: fixtures[fixKey].map((f) => ({ ...f })), fixture: true };
     const s = (await load(ctx.slug))!.state;
-    const j = parseJSON<FindingIn[]>(await callModel(ctx, a, agentSystem(s, a), `Produce first-pass findings for your sub-thread "${a.task}". Reply ONLY with a JSON array of 2-3 objects: {"kind":"Decision|Recommendation|Risk|Open question","text":"one concrete sentence under 25 words","tag":"budget" or null,"amount": number or null,"suggest":{"verdict":"keep|reject","why":"under 12 words"}}. Use tag "budget" with an amount only when the finding spends money from the team budget. For "suggest", review it like a critical teammate, not its author: say reject when it is vague, repeats or contradicts an approved decision, is out of scope for the goal and deadline, or costs more than it returns. Do not default to keep. At least one of your findings should be a weaker option you would suggest rejecting.${s.template === "build" ? " Don't propose spending money: the business-model and pitch-deck sub-threads own the budget, so use tag null." : ""}`, 700));
+    const j = parseJSON<FindingIn[]>(await callModel(ctx, a, agentSystem(s, a), `Produce first-pass findings for your sub-thread "${a.task}". Reply ONLY with a JSON array of 2-3 objects: {"kind":"Decision|Recommendation|Risk|Open question","text":"one concrete sentence under 25 words","tag":"budget" or null,"amount": number or null,"suggest":{"verdict":"keep|reject","why":"under 12 words"}}. Use tag "budget" with an amount only when the finding spends money from the team budget. For "suggest", review it like a critical teammate, not its author: say reject when it is vague, repeats or contradicts an approved decision, is out of scope for the goal and deadline, or costs more than it returns. Do not default to keep. At least one of your findings should be a weaker option you would suggest rejecting. When people must pick between alternatives (option A or option B), return ONE card whose text is the question and add "options":["short option A","short option B"] (2-4 options); never put alternatives inside a single card text.${s.template === "build" ? " Don't propose spending money: the business-model and pitch-deck sub-threads own the budget, so use tag null." : ""}`, 700));
     const fs = Array.isArray(j) ? j.map(cleanFinding).filter(Boolean) as FindingIn[] : [];
     return { text: `First pass on ${a.task}:`, findings: fs.length ? fs : [{ kind: "Recommendation", text: `First draft of the ${a.task} plan is ready for review.` }, { kind: "Open question", text: `What does success look like for ${a.task}?` }] };
   }, {}, delay);
@@ -605,6 +598,8 @@ async function agentRespond(ctx: Ctx, aid: string, m: Msg, fromCid: string, here
   }
   await mutate(ctx.slug, (st) => tps.forEach((tp) => (st.agents[aid].instr[tp.tag] = { value: tp.value, by: m.author!, msg: m.id })));
   if (s.template === "demo" && /\b(build|code)/.test(a.task)) return codeAgentSteer(ctx, aid, m, fromCid);
+  // Hackathon: "@Code build a prototype…" makes the Code Agent ship the scripted waitlist page as a PR.
+  if (s.template === "build" && isCodeAgent(s, aid) && /\b(build|make|create|prototype|ship|code up|mock ?up)\b/i.test(m.text) && !Object.values(s.conts).some((c) => c.messages.some((x) => x.card?.type === "code"))) return codeAgentBuild(ctx, aid, m, fromCid);
   // Hackathon: a quoted wording change to an open PR is handled like the demo; anything else goes to the live model.
   if (s.template === "build" && isCodeAgent(s, aid) && /["“'][^"”']{3,80}["”']/.test(m.text) && s.conts[where].messages.some((x) => x.card?.type === "code" && x.card.state === "open")) return codeAgentSteer(ctx, aid, m, fromCid);
   // "Joins in" agents answering a message in a parent chat reply right there, not in their sub-thread.
@@ -614,7 +609,7 @@ async function agentRespond(ctx: Ctx, aid: string, m: Msg, fromCid: string, here
   await agentSay(ctx, aid, here ? fromCid : where, async () => {
     const st = (await load(ctx.slug))!.state;
     const mine = Object.values(st.findings).filter((f) => f.author === aid && (f.status === "draft" || f.status === "skipped"));
-    const raw = await callModel(ctx, a, agentSystem(st, a), `Your current draft findings:\n${mine.map((f) => `- ${f.text}${f.amount ? ` (${money(f.amount)}, tag ${f.tag})` : ""}`).join("\n") || "(none)"}\n\nRecent messages in your sub-thread:\n${recent(st, where)}\n\n${nameOf(st, m.author)} says: "${m.text}"\n\nReply ONLY with JSON: {"reply":"1-2 sentences","findings":[{"kind":"Decision|Recommendation|Risk|Open question","text":"one sentence under 25 words","tag":"budget" or null,"amount": number or null,"suggest":{"verdict":"keep|reject","why":"under 12 words"}}]}. Work only from what people asked for here and what the team approved: never invent a task nobody gave you. If they give you work, propose 1-3 concrete cards. If they are only chatting or asking a question, answer it and return "findings": []. If they mention a cost, use tag "budget" with that amount. For "suggest", review it like a critical teammate, not its author: say reject when it is vague, repeats or contradicts an approved decision, is out of scope for the goal and deadline, or costs more than it returns. Do not default to keep. If the message changes one of your drafts, return the revised version (same tag).`, 700);
+    const raw = await callModel(ctx, a, agentSystem(st, a), `Your current draft findings:\n${mine.map((f) => `- ${f.text}${f.amount ? ` (${money(f.amount)}, tag ${f.tag})` : ""}`).join("\n") || "(none)"}\n\nRecent messages in your sub-thread:\n${recent(st, where)}\n\n${nameOf(st, m.author)} says: "${m.text}"\n\nReply ONLY with JSON: {"reply":"1-2 sentences","findings":[{"kind":"Decision|Recommendation|Risk|Open question","text":"one sentence under 25 words","tag":"budget" or null,"amount": number or null,"suggest":{"verdict":"keep|reject","why":"under 12 words"}}]}. Work only from what people asked for here and what the team approved: never invent a task nobody gave you. If they give you work, propose 1-3 concrete cards. If they are only chatting or asking a question, answer it and return "findings": []. If they mention a cost, use tag "budget" with that amount. For "suggest", review it like a critical teammate, not its author: say reject when it is vague, repeats or contradicts an approved decision, is out of scope for the goal and deadline, or costs more than it returns. Do not default to keep. If the message changes one of your drafts, return the revised version (same tag). When people must pick between alternatives (option A or option B), return ONE card whose text is the question and add "options":["short option A","short option B"] (2-4 options); never put alternatives inside a single card text.`, 700);
     const j = parseJSON<{ reply?: string; findings?: FindingIn[]; finding?: FindingIn }>(raw);
     if (j?.reply) {
       const fs = (Array.isArray(j.findings) ? j.findings : j.finding ? [j.finding] : []).map(cleanFinding).filter(Boolean).slice(0, 3) as FindingIn[];
@@ -737,6 +732,22 @@ async function decide(ctx: Ctx, me: string, fids: string[], status: FindingStatu
     await maybeShip(ctx, res.done);
   }
   return { ok: true };
+}
+
+/** A choice card: the picked option becomes the decision, then it is approved like any card. */
+async function chooseOption(ctx: Ctx, me: string, fid: string, i: number) {
+  const r = await mutate(ctx.slug, (s) => {
+    const f = s.findings[fid];
+    const o = f?.options?.[i];
+    if (!f || !o) return { error: "That option is gone." };
+    if (f.status === "approved") return { error: "Already decided." };
+    f.text = `${f.text.replace(/[?:.\s]+$/, "")}: ${o}`.slice(0, 240);
+    delete f.options;
+    f.suggest = null;
+    return { ok: true };
+  });
+  if ("error" in r) return r;
+  return decide(ctx, me, [fid], "approved");
 }
 
 async function editFinding(ctx: Ctx, me: string, fid: string, text: string) {
@@ -1129,12 +1140,11 @@ async function codeAgentFirstPass(ctx: Ctx, aid: string, tid: string, i: number,
 /** An approved decision that needs code: the Code Agent picks it up and opens a PR for two approvals. */
 async function maybeShip(ctx: Ctx, approved: Finding[]) {
   const s = (await load(ctx.slug))!.state;
-  if (s.template !== "demo" && s.template !== "build") return;
-  const hack = s.template === "build";
+  if (s.template !== "demo") return;
   for (const f of approved) {
     const t = s.conts[f.tid] as Thread;
     if (!t || f.tag !== "budget") continue;
-    if (hack ? !(/business/.test(t.task) && /landing page|waitlist/i.test(f.text)) : !(/pricing/.test(t.task) && /student/i.test(f.text))) continue;
+    if (!(/pricing/.test(t.task) && /student/i.test(f.text))) continue;
     const code = codeAgentOf(s, f.channelId);
     if (!code?.threadId) continue;
     const already = Object.values(s.conts).some((c) => c.messages.some((m) => m.card?.type === "code" && m.card.fid === f.id));
@@ -1143,10 +1153,8 @@ async function maybeShip(ctx: Ctx, approved: Finding[]) {
     await mutate(ctx.slug, (st) => { sys(st, f.tid, `→ ${code.name} picked this up in ↳ ${(st.conts[code.threadId!] as Thread).name}`, { card: { type: "jump", cid: code.threadId } }); });
     ctx.bg(agentSay(ctx, code.id, code.threadId, async () => {
       const card: PRCard = {
-        type: "code", fid: f.id, ...(hack ? BUILD_PR_FIXTURE : PR_FIXTURE),
-        summary: hack
-          ? `Picked up the approved decision "${f.text}${f.amount ? `, ${money(f.amount, ch.caps.currency)}` : ""}". The landing page now pitches Synapsis and saves waitlist sign-ups, so the ads have somewhere to send people.`
-          : `Picked up the approved decision "${f.text}${f.amount ? `, ${money(f.amount, ch.caps.currency)}` : ""}". Students with a .edu.hk email now see the student price at checkout, and the signup page says so.`,
+        type: "code", fid: f.id, ...PR_FIXTURE,
+        summary: `Picked up the approved decision "${f.text}${f.amount ? `, ${money(f.amount, ch.caps.currency)}` : ""}". Students with a .edu.hk email now see the student price at checkout, and the signup page says so.`,
         approvals: { copy: null, code: null }, state: "open",
       };
       return { text: card.summary, card };
@@ -1168,7 +1176,13 @@ async function approvePR(ctx: Ctx, me: string, msgId: string, part: "copy" | "co
     log(s, me, "approved", `${nameOf(s, me)} approved the ${part === "copy" ? "copy and look" : "code"} of PR #${c.pr}`);
     if (c.approvals.copy && c.approvals.code) {
       c.state = "shipped";
-      const f = s.findings[c.fid];
+      let f = s.findings[c.fid];
+      if (!f) {
+        // A prototype built on command has no card behind it: record it as an approved decision.
+        f = addFinding(s, t.id, m.author!, m.id, { kind: "Decision", text: `Prototype: ${c.title}` });
+        f.status = "approved"; f.decidedBy = me; f.decidedAt = Date.now(); f.suggest = null;
+        c.fid = f.id;
+      }
       if (f) f.shipped = `PR #${c.pr}`;
       log(s, me, "shipped", `PR #${c.pr} shipped: ${c.title}`);
       sys(s, m.cid, `PR #${c.pr} merged · ${c.title}. Copy ${nameOf(s, c.approvals.copy.by)}, code ${nameOf(s, c.approvals.code.by)}.`);
@@ -1176,6 +1190,29 @@ async function approvePR(ctx: Ctx, me: string, msgId: string, part: "copy" | "co
     }
     return { ok: true, shipped: c.state === "shipped" };
   });
+}
+
+/** Hackathon: on "@Code build …" the Code Agent reads the approved decisions and opens the prototype PR. */
+async function codeAgentBuild(ctx: Ctx, aid: string, m: Msg, fromCid: string) {
+  const s0 = (await load(ctx.slug))!.state;
+  const a = s0.agents[aid];
+  const where = a.threadId!;
+  const steered = fromCid !== where ? { cid: fromCid, by: m.author! } : null;
+  if (steered) await mutate(ctx.slug, (st) => { sys(st, fromCid, `→ ${nameOf(st, m.author)} asked ${a.name} to build in ↳ ${(st.conts[where] as Thread).name}`, { card: { type: "jump", cid: where } }); });
+  const ask = m.text.replace(/@\w+/g, "").trim();
+  await agentSay(ctx, aid, where, async () => {
+    const st = (await load(ctx.slug))!.state;
+    const n = Object.values(st.findings).filter((f) => f.status === "approved" && f.channelId === (st.conts[where] as Thread).channelId).length;
+    return { text: `On it. Reading the repo and the ${n || "team's"} approved decision${n === 1 ? "" : "s"} first, then I'll open a PR.` };
+  }, { replyTo: m.id, steeredFrom: steered }, 900);
+  return agentSay(ctx, aid, where, async () => {
+    const card: PRCard = {
+      type: "code", fid: "", ...BUILD_PR_FIXTURE,
+      summary: `Built what ${nameOf(s0, m.author)} asked for${ask ? ` ("${ask.slice(0, 90)}")` : ""}: a landing page that pitches Synapsis and saves waitlist sign-ups to the database, with tests.`,
+      approvals: { copy: null, code: null }, state: "open",
+    };
+    return { text: card.summary, card };
+  }, {}, 2600);
 }
 
 /** Steering the Code Agent in plain words: it changes the signup copy and resets the copy approval. */

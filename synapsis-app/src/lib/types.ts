@@ -100,6 +100,7 @@ export interface Finding {
   reason: string | null; // why it was rejected / superseded / sent back
   fixture?: boolean;
   edited?: boolean;
+  options?: string[]; // a choice: pick one, and the card becomes "question: option"
   shipped?: string | null; // e.g. "PR #42" once the Code Agent's change is approved
   createdAt: number;
 }
