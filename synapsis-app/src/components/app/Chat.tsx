@@ -122,7 +122,7 @@ function ConflictMsg({ m, prim }: { m: Msg; prim?: string }) {
   const text = c.kind === "time"
     ? `${c.note}.${here && ch?.ownerId ? ` ${nameOf(S, ch.ownerId)} owns #${ch.name}, so it's their call.` : ""}`
     : c.kind === "budget"
-    ? `Heads up: ${fs.map((f) => `↳ ${tn(f)}`).join(" and ")} together come to ${money(c.total ?? fs.reduce((a, f) => a + (f.amount || 0), 0), cur)}. The budget is ${money(c.cap ?? ch?.caps.budget, cur)}.${here && ch?.ownerId ? ` ${nameOf(S, ch.ownerId)} owns #${ch.name}, so it's their call.` : ""}`
+    ? `Heads up: ${[...new Set(fs.map((f) => `↳ ${tn(f)}`))].join(" and ")} together come to ${money(c.total ?? fs.reduce((a, f) => a + (f.amount || 0), 0), cur)}. The budget is ${money(c.cap ?? ch?.caps.budget, cur)}.${here && ch?.ownerId ? ` ${nameOf(S, ch.ownerId)} owns #${ch.name}, so it's their call.` : ""}`
     : `These two findings may contradict each other${c.note ? `: ${c.note}` : "."}`;
   let card: React.ReactNode;
   if (c.state === "resolved") {

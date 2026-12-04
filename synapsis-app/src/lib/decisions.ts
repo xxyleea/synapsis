@@ -108,7 +108,7 @@ export function titleOf(S: PublicState, i: Item) {
   if (i.kind === "pr") return `PR #${i.card.pr} · ${i.card.title}`;
   if (i.conflict.kind === "time") return i.conflict.note || "Not enough time before launch";
   if (i.conflict.kind === "budget") {
-    const names = i.findings.map((f) => (S.conts[f.tid] as Thread)?.name).filter(Boolean);
+    const names = [...new Set(i.findings.map((f) => (S.conts[f.tid] as Thread)?.name).filter(Boolean))];
     return `${names.length === 2 ? `${names[0]} and ${names[1]}` : names.join(", ")} don't fit in the budget together`;
   }
   return `Two findings contradict each other${i.conflict.note ? `: ${i.conflict.note}` : ""}`;

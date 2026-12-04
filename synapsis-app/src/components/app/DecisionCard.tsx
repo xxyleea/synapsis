@@ -214,7 +214,7 @@ export function DecisionCard({ item, size, primary, actRef, before }: {
       return (
         <>
           <div className={`bar ${big ? "" : "thin"}`}><i className="g" style={{ width: `${(base / tot) * 100}%` }} /><i className={rest < 0 ? "x" : "p"} style={{ width: `${(a / tot) * 100}%` }} /><i className="q" style={{ width: `${(Math.max(0, rest) / tot) * 100}%` }} /></div>
-          <div className="bl"><span>{base ? `${kmoney(base, cur)} approved + ` : ""}{kmoney(a, cur)} {tname(S, chosen)}{ot.length ? ` + ${kmoney(Math.max(0, rest), cur)} for ${ot.map((o) => tname(S, o)).join(" & ")}'s re-plan` : ""}</span><span>{rest < 0 ? <span className="badc">over by {kmoney(-rest, cur)}</span> : `fits ${kmoney(cap, cur)}`}</span></div>
+          <div className="bl"><span>{base ? `${kmoney(base, cur)} approved + ` : ""}{kmoney(a, cur)} {tname(S, chosen)}{ot.length ? ` + ${kmoney(Math.max(0, rest), cur)} for ${[...new Set(ot.map((o) => tname(S, o)))].join(" & ")}'s re-plan` : ""}</span><span>{rest < 0 ? <span className="badc">over by {kmoney(-rest, cur)}</span> : `fits ${kmoney(cap, cur)}`}</span></div>
         </>
       );
     })() : null;
@@ -224,7 +224,7 @@ export function DecisionCard({ item, size, primary, actRef, before }: {
         <div className="w">{big && <Avatar id={f.author} size="sm" />}↳ {tname(S, f)} · {big ? "owner " : ""}{nameOf(S, (S.conts[f.tid] as Thread)?.ownerId)}{f.status === "approved" ? " · approved" : ""}</div>
         <div className="t">{f.text}</div>
         {f.amount != null && <div className="a">{money(f.amount, cur)}</div>}
-        {big && isBudget && others(f).length > 0 && <div className="o">{others(f).map((o) => nameOf(S, o.author)).join(" & ")} re-plan{others(f).length > 1 ? "" : "s"} to fit {money(Math.max(0, room(f)), cur)}</div>}
+        {big && isBudget && others(f).length > 0 && <div className="o">{[...new Set(others(f).map((o) => nameOf(S, o.author)))].join(" & ")} re-plan{new Set(others(f).map((o) => o.author)).size > 1 ? "" : "s"} to fit {money(Math.max(0, room(f)), cur)}</div>}
       </button>
     ));
     const quote = big ? (() => {
