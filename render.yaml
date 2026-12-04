@@ -26,3 +26,13 @@ services:
         value: "150"
       - key: SYNAPSIS_DAILY_MAX_CALLS
         value: "2000"
+
+  # Marketing site (site/): plain static HTML, CSS and two videos.
+  - type: web
+    name: synapsis-site
+    runtime: static
+    rootDir: site
+    buildCommand: ""
+    staticPublishPath: .
+    autoDeploy: true
+    branch: synapsis-app-ui
