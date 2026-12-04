@@ -282,6 +282,14 @@ export function SettingsModal() {
   const ui = useUI();
   const { S, me } = ui;
   const [key, setKey] = useState("");
+  const [test, setTest] = useState<{ busy?: boolean; works?: boolean; model?: string; error?: string | null; models?: string[]; listError?: string | null } | null>(null);
+  const myModel = S.models?.[me] || "";
+  const runTest = async () => {
+    setTest({ busy: true });
+    const r = await ui.api("testKey");
+    if (r.ok) setTest({ works: !!r.works, model: String(r.model), error: (r.callError as string) || null, models: (r.models as string[]) || [], listError: (r.listError as string) || null });
+    else setTest(null);
+  };
   const [ag, setAg] = useState({ name: "", task: "", model: "", instructions: "", replyMode: "mention" });
   const link = typeof window !== "undefined" ? `${window.location.origin}/s/${S.slug}` : "";
   return (
@@ -300,11 +308,34 @@ export function SettingsModal() {
 
       <div className="card2">
         <h4>Your AI key</h4>
-        <div className="mut" style={{ fontSize: 13 }}>Paste an aicodewith.ai key. Agents you own run on it. It stays on the server and other members never see it. {S.keys[me] ? <b className="okc">You have a key saved.</b> : S.mode.serverKey ? "Without one, your agents use this server's key." : "Without one, agents use scripted replies."}</div>
+        <div className="mut" style={{ fontSize: 13 }}>Paste an aicodewith.ai key. Agents you own run on it, and so does every agent whose owner hasn&apos;t added one. It stays on the server and other members never see it. {S.keys[me] ? <b className="okc">You have a key saved.</b> : S.mode.serverKey ? "Without one, your agents use this server's key." : "Without one, agents use scripted replies."}</div>
         <div className="rowf" style={{ marginTop: 10 }}>
           <input className="inp" type="password" placeholder="sk-…" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" aria-label="aicodewith.ai key" />
-          <button className="btn ghost" disabled={!key && !S.keys[me]} onClick={async () => { const r = await ui.api("saveKey", { key }); if (r.ok) { ui.toast(key ? "Key saved." : "Key removed.", "info"); setKey(""); } }}>{key ? "Save key" : "Remove key"}</button>
+          <button className="btn ghost" disabled={!key && !S.keys[me]} onClick={async () => { const saving = !!key; const r = await ui.api("saveKey", { key }); if (r.ok) { setKey(""); setTest(null); if (saving) await runTest(); else ui.toast("Key removed.", "info"); } }}>{key ? "Save key" : "Remove key"}</button>
         </div>
+        {S.keys[me] && (
+          <>
+            <label className="fld">Model <span className="h">your agents run on this</span>
+              <div className="rowf">
+                {test?.models?.length ? (
+                  <select className="inp" value={myModel || S.mode.defaultModel} onChange={async (e) => { await ui.api("setModel", { model: e.target.value }); setTest(null); }}>
+                    {!test.models.includes(myModel || S.mode.defaultModel) && <option value={myModel || S.mode.defaultModel}>{myModel || S.mode.defaultModel}</option>}
+                    {test.models.map((id) => <option key={id} value={id}>{id}</option>)}
+                  </select>
+                ) : (
+                  <input className="inp" defaultValue={myModel} placeholder={S.mode.defaultModel} onBlur={async (e) => { if (e.target.value.trim() !== myModel) { await ui.api("setModel", { model: e.target.value }); setTest(null); } }} aria-label="Model id" />
+                )}
+                <button className="btn ghost" disabled={test?.busy} onClick={runTest}>{test?.busy ? "Testing…" : "Test key"}</button>
+              </div>
+            </label>
+            {test && !test.busy && (
+              <div className="mut" style={{ fontSize: 12.5, marginTop: 8 }}>
+                {test.works ? <b className="okc">Works with {test.model}. Agents are live.</b> : <span className="badc">{/^(401|403) /.test(test.error || "") ? <>aicodewith.ai rejected the key ({test.error}). Check it was copied in full, then save it again.</> : <>{test.model} didn&apos;t answer: {test.error || "empty reply"}. Pick another model and test again.</>}</span>}
+                {test.listError ? <div>Couldn&apos;t load the model list ({test.listError}); type a model id instead.</div> : null}
+              </div>
+            )}
+          </>
+        )}
       </div>
 
       <div className="card2">

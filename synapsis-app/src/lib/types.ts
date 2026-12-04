@@ -154,6 +154,7 @@ export interface ServerState {
   };
   files?: Record<string, MemoryFile>; // shared context every agent reads
   secrets: Record<string, string>; // personId -> aicodewith.ai key. Never sent to browsers.
+  models?: Record<string, string>; // personId -> model id their key runs
 }
 
 export interface PublicState extends Omit<ServerState, "secrets"> {

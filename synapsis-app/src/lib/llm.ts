@@ -68,3 +68,16 @@ export function parseJSON<T = unknown>(t: string | null): T | null {
     return null;
   }
 }
+
+/** The model ids a key can use, from the provider's OpenAI-compatible /models list. */
+export async function listModels(key: string): Promise<{ ids: string[]; error: string | null }> {
+  try {
+    const res = await fetch(`${BASE_URL}/models`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15_000) });
+    const j = await res.json().catch(() => null);
+    if (!res.ok) return { ids: [], error: `${res.status} ${j?.error?.message || res.statusText}` };
+    const ids = (Array.isArray(j?.data) ? j.data : []).map((m: { id?: string }) => String(m?.id || "")).filter(Boolean);
+    return { ids: [...new Set<string>(ids)].sort(), error: null };
+  } catch (e) {
+    return { ids: [], error: e instanceof Error ? e.message : String(e) };
+  }
+}

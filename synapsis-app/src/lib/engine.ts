@@ -1,7 +1,7 @@
 // Synapsis product logic: commands, agents, findings, live conflicts, approvals, merge, history.
 // Pure state changes happen inside `mutate`; model calls happen between mutations.
 import { mutate, load, create, storageMode } from "./store";
-import { ask, parseJSON, CALL_CAP, DEFAULT_MODEL, hasServerKey } from "./llm";
+import { ask, listModels, parseJSON, CALL_CAP, DEFAULT_MODEL, hasServerKey } from "./llm";
 import { newServer, person, FIXTURES, BUILD_FIXTURES, PR_FIXTURE, BUILD_PR_FIXTURE } from "./seed";
 import { ancestors, contextIds, descendants, parentOf } from "./tree";
 import type { Agent, Card, Channel, Conflict, Finding, FindingKind, FindingStatus, Msg, PublicState, ServerState, Thread, PRCard } from "./types";
@@ -216,9 +216,12 @@ async function callModel(ctx: Ctx, a: Agent | null, system: string, user: string
   if (!row) return null;
   const st = row.state;
   if (st.usage.calls >= CALL_CAP) return null;
-  const key = (a?.ownerId && st.secrets[a.ownerId]) || null;
+  // The owner's own key first; otherwise any key a member saved on this server, then the server's.
+  const ownerKey = a?.ownerId ? st.secrets[a.ownerId] : undefined;
+  const who = ownerKey ? a!.ownerId! : Object.keys(st.secrets || {}).find((p) => st.secrets[p]);
+  const key = who ? st.secrets[who] : null;
   if (!key && !hasServerKey) return null;
-  const r = await ask(key, a?.model || null, system, user, maxTokens);
+  const r = await ask(key, a?.model || (who && st.models?.[who]) || null, system, user, maxTokens);
   await mutate(ctx.slug, (s) => {
     s.usage.calls++;
     s.usage.tokens += r.tokens;
@@ -321,6 +324,17 @@ export async function createServer(name: string, template: "demo" | "blank" | "b
   return slug;
 }
 
+/** Checks the caller's saved key: lists its models and makes one tiny call with the chosen model. */
+async function testKey(ctx: Ctx, me: string) {
+  const row = await load(ctx.slug);
+  const key = row?.state.secrets[me];
+  if (!key) return { error: "Save a key first." };
+  const { ids, error } = await listModels(key);
+  const model = row!.state.models?.[me] || DEFAULT_MODEL;
+  const r = await ask(key, model, "Reply with the single word OK.", "Ping", 5);
+  return { ok: true, models: ids, listError: error, model, works: !r.error && r.text !== null, callError: r.error };
+}
+
 export function toPublic(s: ServerState, version: number): PublicState {
   const { secrets, ...rest } = s;
   const keys: Record<string, boolean> = {};
@@ -399,7 +413,9 @@ export async function act(ctx: Ctx, me: string, b: Body): Promise<Record<string,
     case "outdatedFile": return mutate(ctx.slug, (s) => { const f = s.files?.[str("id")]; if (!f) return { error: "File not found." }; f.outdated = !f.outdated; log(s, me, "memory", `${nameOf(s, me)} ${f.outdated ? "paused" : "resumed"} ${f.name} in team memory`); return { ok: true }; });
     case "restore": return restore(ctx, me, str("hid"));
     case "setReply": return mutate(ctx.slug, (s) => { const a = s.agents[str("aid")]; if (!a) return { error: "No such agent." }; a.replyMode = str("mode") === "relevant" ? "relevant" : "mention"; return { ok: true }; });
-    case "saveKey": return mutate(ctx.slug, (s) => { const k = str("key").trim(); if (k) s.secrets[me] = k; else delete s.secrets[me]; return { ok: true }; });
+    case "saveKey": return mutate(ctx.slug, (s) => { const k = str("key").trim(); if (k) s.secrets[me] = k; else { delete s.secrets[me]; delete s.models?.[me]; } return { ok: true }; });
+    case "setModel": return mutate(ctx.slug, (s) => { const m = str("model").trim().slice(0, 80); (s.models ||= {}); if (m) s.models[me] = m; else delete s.models[me]; return { ok: true }; });
+    case "testKey": return testKey(ctx, me);
     case "createAgent": return createAgent(ctx, me, b);
     case "handover": return handover(ctx, me, str("tid"), str("to"));
     case "reset": return reset(ctx, me);
