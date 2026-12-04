@@ -365,3 +365,19 @@ body:has(.center){overflow:auto}
 @keyframes sdp{50%{opacity:.35}}
 .tryhint{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin:10px 16px 0;padding:8px 12px;border-radius:10px;border:1px solid var(--acc);font-size:13px;color:var(--mut);flex:none}
 .tryhint b{color:var(--acc)}
+
+/* Code Agent change */
+.ic.code .prh{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13px}.ic.code .prh .mono{color:var(--mut)}
+.ic.code .steps{display:flex;justify-content:space-between;width:100%;text-align:left;border:1px solid var(--line);border-radius:9px;padding:7px 11px;color:var(--mut);font-size:13px;background:none}
+.ic.code .steps:hover{border-color:var(--line2)}.ic.code .pass{color:var(--ok)}
+.ic.code .stepsx{border:1px solid var(--line);border-top:0;border-radius:0 0 9px 9px;margin-top:-4px;padding:8px 12px 10px;font-size:12px;line-height:1.9;color:var(--mut)}
+.ic.code .op{display:inline-block;width:44px;color:var(--dim)}.ic.code .add{color:var(--ok)}.ic.code .del{color:var(--bad)}
+.ic.code .term{background:#0a0a0c;border:1px solid var(--line);border-radius:8px;padding:7px 10px;margin-top:8px;line-height:1.6}
+.ic.code .prev{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:10px 0}.ic.code .prev .bar{background:var(--card);padding:4px 11px;font-size:11px;color:var(--dim);height:auto;border-radius:0}
+.ic.code .prev .in{padding:16px;text-align:center;background:#f6f4ef;color:#1b1b1f}.ic.code .t1{font-weight:600;font-size:16px}.ic.code .t2{font-size:13px;color:#555;margin:3px 0 10px}
+.ic.code .cta{display:inline-block;background:#1b1b1f;color:#fff;border-radius:8px;padding:5px 13px;font-size:12px}
+.ic.code .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.okp{display:inline-flex;gap:5px;align-items:center;background:rgba(90,208,138,.12);color:var(--ok);border-radius:8px;padding:4px 10px;font-size:13px}
+.waitp{display:inline-flex;gap:5px;align-items:center;border:1px dashed var(--line2);color:var(--mut);border-radius:8px;padding:4px 10px;font-size:13px}
+.vs{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:stretch;margin:10px 0}.vs .x{align-self:center;color:var(--dim);font-size:11px;font-weight:600}
+.vs .opt{border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:var(--card)}.vs .opt .w{font-size:12px;color:var(--dim);display:flex;gap:6px;align-items:center}.vs .opt .t{margin:3px 0}

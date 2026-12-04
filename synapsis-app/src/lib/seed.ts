@@ -44,8 +44,8 @@ export function newServer(slug: string, template: "demo" | "blank", name?: strin
     secrets: {},
   };
   if (template === "demo") {
-    s.people.lia = person("lia", "Lia", now);
-    s.people.utku = person("utku", "Utku", now + 1);
+    s.people.lia = { ...person("lia", "Lia", now), role: "marketing" };
+    s.people.utku = { ...person("utku", "Utku", now + 1), role: "developer" };
     s.conts.launch = {
       id: "launch",
       type: "channel",
@@ -67,6 +67,21 @@ export const FIXTURES: Record<string, { kind: "Recommendation" | "Decision"; tex
   growth: [
     { kind: "Recommendation", text: "Campus ambassadors at HKU, CUHK and HKUST to drive the first sign-ups", tag: "budget", amount: 35000 },
     { kind: "Recommendation", text: "Run a launch event in week 2 with student societies", tag: null, amount: null },
+    { kind: "Recommendation", text: "Referral codes so ambassadors can track who they bring in", tag: "referrals", amount: null },
   ],
   pricing: [{ kind: "Recommendation", text: "First-month 50% discount campaign for all new users", tag: "budget", amount: 25000 }],
+};
+
+/** The scripted Code Agent's change once the student pricing decision is approved (demo template). */
+export const PR_FIXTURE = {
+  pr: 42,
+  title: "Add student pricing tier",
+  steps: [
+    { op: "read" as const, file: "src/pricing/plans.ts" },
+    { op: "edit" as const, file: "src/pricing/plans.ts", add: 31, del: 2 },
+    { op: "edit" as const, file: "src/checkout/coupon.ts", add: 40 },
+    { op: "edit" as const, file: "app/signup/page.tsx", add: 13, del: 4 },
+  ],
+  test: "48 passed · 2.1s",
+  preview: { title: "Campus App", sub: "Students: 20% off your first month", cta: "Sign up with your .edu.hk email" },
 };

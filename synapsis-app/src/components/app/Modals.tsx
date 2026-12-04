@@ -39,7 +39,7 @@ export function SplitModal({ cid }: { cid: string }) {
   const ppl = Object.values(S.people).sort((a, b) => a.joinedAt - b.joinedAt);
   const has = (n: string) => threadsOf(S, ch.id).some((t) => t.name === n);
   const first = S.template === "demo" && !has("growth") && !has("pricing")
-    ? [{ name: "growth", task: "growth", owner: S.people.lia ? "lia" : me, deadline: "Fri" }, { name: "pricing", task: "pricing", owner: S.people.utku ? "utku" : me, deadline: "Fri" }]
+    ? [{ name: "growth", task: "growth", owner: S.people.lia ? "lia" : me, deadline: "Fri" }, { name: "pricing", task: "pricing", owner: S.people.utku ? "utku" : me, deadline: "Fri" }, { name: "build", task: "build", owner: S.people.utku ? "utku" : me, deadline: "Fri" }]
     : [{ name: "", task: "", owner: me, deadline: "" }, { name: "", task: "", owner: ppl[1]?.id || me, deadline: "" }];
   const [rows, setRows] = useState(first);
   const [busy, setBusy] = useState(false);
@@ -95,8 +95,8 @@ export function MergeModal({ scope }: { scope: string }) {
   const kept = all.filter((f) => f.status === "approved");
   const notKept = all.filter((f) => f.status === "rejected");
   const openAll = ui.items.filter((i) => cids.has(i.cid));
-  const inConflict = openAll.filter((i) => i.kind !== "finding");
-  const open = openAll.filter((i) => i.kind === "finding");
+  const inConflict = openAll.filter((i) => i.kind === "conflict" || i.kind === "clash");
+  const open = openAll.filter((i) => i.kind === "finding" || i.kind === "pr");
   const [choice, setChoice] = useState<Record<string, "keep" | "reject" | "later">>({});
   const [back, setBack] = useState<Record<string, boolean>>({});
   const [note, setNote] = useState("");
@@ -205,7 +205,7 @@ export function exportMarkdown(S: PublicState) {
     ch.goal ? `Goal: ${ch.goal}` : "",
     ch.caps.budget ? `Budget: ${money(approvedBudget(S, ch.id), ch.caps.currency)} of ${money(ch.caps.budget, ch.caps.currency)}` : "",
     "",
-    ...dec.map((f) => `- **${f.text}**${f.amount ? ` (${money(f.amount, ch.caps.currency)})` : ""}. ${where(S, f.tid)}, ${nameOf(S, f.author)}, approved by ${nameOf(S, f.decidedBy)}${f.decidedAt ? " " + hhmm(f.decidedAt) : ""}`),
+    ...dec.map((f) => `- **${f.text}**${f.amount ? ` (${money(f.amount, ch.caps.currency)})` : ""}. ${where(S, f.tid)}, ${nameOf(S, f.author)}, approved by ${nameOf(S, f.decidedBy)}${f.decidedAt ? " " + hhmm(f.decidedAt) : ""}${f.shipped ? `, shipped in ${f.shipped}` : ""}`),
     dec.length ? "" : "_Nothing approved yet._",
     "",
     "_Exported from Synapsis. Only approved decisions are included._",

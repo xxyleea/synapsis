@@ -12,6 +12,7 @@ export interface Person {
   ini: string;
   joinedAt: number;
   lastSeen: number;
+  role?: string; // e.g. marketing, developer (shown in Members)
 }
 
 export interface Agent {
@@ -93,13 +94,14 @@ export interface Finding {
   reason: string | null; // why it was rejected / superseded / sent back
   fixture?: boolean;
   edited?: boolean;
+  shipped?: string | null; // e.g. "PR #42" once the Code Agent's change is approved
   createdAt: number;
 }
 
 export interface Conflict {
   id: string;
   channelId: string;
-  kind: "budget" | "instruction" | "ai";
+  kind: "budget" | "instruction" | "ai" | "time";
   tag: string;
   findingIds: string[];
   msgIds: string[]; // conflict cards posted (channel + each sub-thread)
@@ -107,6 +109,7 @@ export interface Conflict {
   total?: number;
   cap?: number;
   note?: string;
+  choices?: { id: string; label: string }[]; // time conflicts: what the owner can pick
   resolution?: string;
   resolvedBy?: string;
   createdAt: number;
@@ -150,4 +153,18 @@ export interface PublicState extends Omit<ServerState, "secrets"> {
   keys: Record<string, boolean>; // which people have saved a key
   mode: { storage: "local" | "supabase"; ai: "live" | "scripted"; serverKey: boolean; cap: number; defaultModel: string };
   version: number;
+}
+
+/** A Code Agent change waiting on two approvals: copy and look (channel owner) and code (sub-thread owner). */
+export interface PRCard extends Card {
+  type: "code";
+  fid: string;
+  pr: number;
+  title: string;
+  summary: string;
+  steps: { op: "read" | "edit"; file: string; add?: number; del?: number }[];
+  test: string;
+  preview: { title: string; sub: string; cta: string };
+  approvals: { copy: { by: string; at: number } | null; code: { by: string; at: number } | null };
+  state: "open" | "shipped";
 }

@@ -62,7 +62,7 @@ export function Home() {
       <KindChip item={x} />
       <div style={{ minWidth: 0 }}>
         <div className="t">{titleOf(S, x)}</div>
-        <div className="s">{where(S, x.cid)}{x.kind === "finding" ? ` · ${nameOf(S, x.finding.author)}` : ""}</div>
+        <div className="s">{where(S, x.cid)}{x.kind === "finding" ? ` · ${nameOf(S, x.finding.author)}` : x.kind === "pr" ? ` · ${nameOf(S, x.msg.author)}` : ""}</div>
       </div>
       <span className="r">{mode === "other" ? `${nameOf(S, x.deciderId)} decides →` : mode === "later" ? "later →" : "open →"}</span>
     </button>
@@ -77,7 +77,7 @@ export function Home() {
         <div key={cur.id} className={`focus ${outId === cur.id ? "out" : ""}`}>
           <div className="ft">
             <KindChip item={cur} />
-            <span>{where(S, cur.cid)} · {cur.kind === "finding" ? nameOf(S, cur.finding.author) : cur.kind === "clash" ? nameOf(S, cur.card.agent) : "raised by Synapsis"}</span>
+            <span>{where(S, cur.cid)} · {cur.kind === "finding" ? nameOf(S, cur.finding.author) : cur.kind === "clash" ? nameOf(S, cur.card.agent) : cur.kind === "pr" ? nameOf(S, cur.msg.author) : "raised by Synapsis"}</span>
             <button className="lnk x" onClick={() => ui.go(cur.cid)}>Open in {where(S, cur.cid)} ↗</button>
           </div>
           <DecisionCard item={cur} size="big" actRef={actRef} before={before} />

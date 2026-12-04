@@ -47,7 +47,7 @@ function Members() {
               <Avatar id={p.id} online={o} />
               <div style={{ minWidth: 0 }}>
                 <div className="n">{p.name}{p.id === me && <span className="dim" style={{ fontWeight: 500 }}>(you)</span>}</div>
-                <div className="s">{own.length ? `Owns ${own.join(", ")}` : o ? "Online" : "Offline · gets a catch-up on return"}{S.keys[p.id] ? " · own AI key" : ""}</div>
+                <div className="s">{p.role ? `${p.role[0].toUpperCase()}${p.role.slice(1)} · ` : ""}{own.length ? `Owns ${own.join(", ")}` : o ? "Online" : "Offline · gets a catch-up on return"}{S.keys[p.id] ? " · own AI key" : ""}</div>
               </div>
             </div>
           );

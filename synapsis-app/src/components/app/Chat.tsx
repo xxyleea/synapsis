@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import type { Card, Channel, Finding, Msg, PublicState, Thread } from "@/lib/types";
+import type { Card, Channel, Finding, Msg, PRCard, PublicState, Thread } from "@/lib/types";
 import { chatPrimary, kmoney, money, nameOf, where, type ClashCard, type Item } from "@/lib/decisions";
 import { DecisionCard } from "./DecisionCard";
+import { CodeCard } from "./CodeCard";
 import { Avatar, COMMANDS, Fmt, Typing, hhmm, useUI } from "./ui";
 
 function findMsg(S: PublicState, id: string) {
@@ -93,7 +94,9 @@ function ConflictMsg({ m, prim }: { m: Msg; prim?: string }) {
   const tn = (f: Finding) => (S.conts[f.tid] as Thread)?.name;
   const item = ui.items.find((i) => i.id === c.id) as Extract<Item, { kind: "conflict" }> | undefined;
   const here = m.cid === c.channelId;
-  const text = c.kind === "budget"
+  const text = c.kind === "time"
+    ? `${c.note}.${here && ch?.ownerId ? ` ${nameOf(S, ch.ownerId)} owns #${ch.name}, so it's their call.` : ""}`
+    : c.kind === "budget"
     ? `Heads up: ${fs.map((f) => `↳ ${tn(f)}`).join(" and ")} together come to ${money(c.total ?? fs.reduce((a, f) => a + (f.amount || 0), 0), cur)}. The budget is ${money(c.cap ?? ch?.caps.budget, cur)}.${here && ch?.ownerId ? ` ${nameOf(S, ch.ownerId)} owns #${ch.name}, so it's their call.` : ""}`
     : `These two findings may contradict each other${c.note ? `: ${c.note}` : "."}`;
   let card: React.ReactNode;
@@ -101,7 +104,7 @@ function ConflictMsg({ m, prim }: { m: Msg; prim?: string }) {
     card = (
       <div className="ic">
         <div className="res">
-          {fs.map((f, i) => (
+          {c.kind !== "time" && fs.map((f, i) => (
             <span key={f.id} style={{ display: "contents" }}>
               {i > 0 && <span className="x">VS</span>}
               <div className={`o ${f.status === "approved" ? "kept" : "lost"}`}>↳ {tn(f)}{f.amount != null && <b>{kmoney(f.amount, cur)}</b>}</div>
@@ -115,7 +118,7 @@ function ConflictMsg({ m, prim }: { m: Msg; prim?: string }) {
     card = (
       <div className="ic">
         <div className="acts" style={{ marginTop: 0 }}>
-          <span className="chip bad">{c.kind === "budget" ? "Over budget" : "Conflict"} with {fs.filter((f) => f.tid !== m.cid).map((f) => `↳ ${tn(f)}`).join(", ")}</span>
+          <span className="chip bad">{c.kind === "budget" ? "Over budget" : c.kind === "time" ? "Time conflict" : "Conflict"} with {fs.filter((f) => f.tid !== m.cid).map((f) => `↳ ${tn(f)}`).join(", ")}</span>
           <button className="lnk" onClick={() => ui.gotoMsg(c.channelId, c.msgIds[0])}>{ch?.ownerId ? `${nameOf(S, ch.ownerId)} decides` : "Decided"} in #{ch?.name}</button>
         </div>
       </div>
@@ -146,7 +149,7 @@ function FindingInline({ f, prim }: { f: Finding; prim?: string }) {
     return (
       <div className="ic">
         <div className="row"><div style={{ flex: 1, minWidth: 0 }}><div className="t">{f.text}</div><div className="s">{f.kind} · {nameOf(S, f.author)}</div></div>{amt}</div>
-        <div className="acts"><span className="chip bad">{conf.kind === "budget" ? "Over budget" : "Conflicts"} with {other.join(", ")}</span><button className="lnk" onClick={() => ui.gotoMsg(conf.channelId, conf.msgIds[0])}>{(S.conts[conf.channelId] as Channel)?.ownerId ? `${nameOf(S, (S.conts[conf.channelId] as Channel).ownerId)} decides` : "Decided"} in #{(S.conts[conf.channelId] as Channel)?.name}</button></div>
+        <div className="acts"><span className="chip bad">{conf.kind === "budget" ? "Over budget" : conf.kind === "time" ? "Time conflict" : "Conflicts"} with {other.join(", ")}</span><button className="lnk" onClick={() => ui.gotoMsg(conf.channelId, conf.msgIds[0])}>{(S.conts[conf.channelId] as Channel)?.ownerId ? `${nameOf(S, (S.conts[conf.channelId] as Channel).ownerId)} decides` : "Decided"} in #{(S.conts[conf.channelId] as Channel)?.name}</button></div>
       </div>
     );
   }
@@ -183,6 +186,8 @@ function CardView({ m, card, prim }: { m: Msg; card: Card; prim?: string }) {
         </div>
       );
     }
+    case "code":
+      return <CodeCard m={m} card={card as PRCard} primary={!!prim?.startsWith(m.id + ":")} />;
     case "split": {
       const items = card.items as { name: string; task: string; owner: string }[];
       return (
@@ -211,7 +216,7 @@ function CardView({ m, card, prim }: { m: Msg; card: Card; prim?: string }) {
           <div className="head"><span className="chip ok">Plan</span>Built only from approved decisions.</div>
           <ol>{ids.map((id) => {
             const f = S.findings[id];
-            return <li key={id} style={f.status !== "approved" ? { textDecoration: "line-through", color: "var(--dim)" } : undefined}>{f.text}{f.amount ? ` · ${money(f.amount)}` : ""}<span className="src" onClick={() => ui.gotoMsg(f.tid, f.msg)}>{where(S, f.tid)} · approved by {nameOf(S, f.decidedBy)}</span></li>;
+            return <li key={id} style={f.status !== "approved" ? { textDecoration: "line-through", color: "var(--dim)" } : undefined}>{f.text}{f.amount ? ` · ${money(f.amount)}` : ""}<span className="src" onClick={() => ui.gotoMsg(f.tid, f.msg)}>{where(S, f.tid)} · approved by {nameOf(S, f.decidedBy)}{f.shipped ? <> · <span style={{ color: "var(--acc)" }}>shipped in {f.shipped}</span></> : null}</span></li>;
           })}</ol>
         </div>
       );

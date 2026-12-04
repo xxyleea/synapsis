@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { Channel, Finding, Thread } from "@/lib/types";
 import { approvedBudget, isMine, kindLabel, kmoney, money, nameOf, titleOf, where, type Item } from "@/lib/decisions";
 import { Avatar, useUI } from "./ui";
+import { CodeCard } from "./CodeCard";
 
 export interface CardActs { confirm: () => void; later: () => void; toggle: (d: number) => void; canChoose: boolean; mine: boolean; isLater: boolean }
 
@@ -33,7 +34,7 @@ export function DecisionCard({ item, size, primary, actRef, before }: {
   const mine = isMine(item, me);
   const big = size === "big";
 
-  const opts = item.kind === "conflict" ? conflictOptions(item) : item.kind === "clash" ? item.card.opts : [];
+  const opts: unknown[] = item.kind === "conflict" ? (item.conflict.kind === "time" ? item.conflict.choices || [] : conflictOptions(item)) : item.kind === "clash" ? item.card.opts : [];
   const sel = Math.min(ui.sel[item.id] ?? 0, Math.max(0, opts.length - 1));
 
   async function run(fn: () => Promise<unknown>) {
@@ -52,15 +53,18 @@ export function DecisionCard({ item, size, primary, actRef, before }: {
       if (editing && v && v !== item.finding.text) await ui.api("edit", { fid: item.id, text: v });
       setEditing(false);
       await ui.decide("approve", { fid: item.id }, { cid: item.cid, win: true });
+    } else if (item.kind === "pr") {
+      const other = item.card.approvals[item.part === "copy" ? "code" : "copy"];
+      await ui.decide("approvePR", { msg: item.msg.id, part: item.part }, { cid: item.cid, win: !!other, msg: other ? `PR #${item.card.pr} shipped. It's in team memory.` : `${item.part === "copy" ? "Copy and look" : "Code"} approved. The other half is next.` });
     } else if (item.kind === "conflict") {
-      const keep = opts[sel] as Finding | undefined;
-      if (keep) await ui.decide("resolve", { conflict: item.id, keep: keep.id }, { cid: item.cid, win: true });
+      const keep = opts[sel] as { id: string; label?: string } | undefined;
+      if (keep) await ui.decide("resolve", { conflict: item.id, keep: keep.id }, { cid: item.cid, win: true, msg: keep.label ? `${keep.label}. Saved to team memory.` : undefined });
     } else {
       await ui.decide("resolveInstr", { msg: item.id, i: sel }, { cid: item.cid, win: true, msg: `Going with “${item.card.opts[sel]?.value}”. ${nameOf(S, item.card.agent)} resumed.` });
     }
   });
   const later = () => run(async () => {
-    if (item.later) return;
+    if (item.later || item.kind === "pr") return;
     if (item.kind === "finding") await ui.decide("skip", { fid: item.id }, { cid: item.cid, msg: "Saved for later. The merge report asks once more." });
     else if (item.kind === "conflict") await ui.decide("resolve", { conflict: item.id, keep: "both" }, { cid: item.cid, msg: "Kept both for now. It comes back in the merge report." });
     else await ui.decide("laterInstr", { msg: item.id }, { cid: item.cid, msg: "Saved for later. The agent stays paused until someone chooses." });
@@ -95,6 +99,21 @@ export function DecisionCard({ item, size, primary, actRef, before }: {
   const keys = (choose: boolean) => big && mine ? (
     <div className="keys"><span><span className="kbd">↵</span> confirm</span>{choose && <span><span className="kbd">←</span><span className="kbd">→</span> choose</span>}{!item.later && <span><span className="kbd">L</span> later</span>}</div>
   ) : null;
+
+  // ---------------------------------------------------------------- Code Agent change (two approvals)
+  if (item.kind === "pr") {
+    const card = <CodeCard m={item.msg} card={item.card} big={big} primary={primary} focus={item.part} />;
+    if (!big) return card;
+    return (
+      <>
+        <h2>{item.part === "copy" ? "Check the copy and look" : "Review the code"} · {item.card.title}</h2>
+        <div className="sub2">{nameOf(S, item.msg.author)} built an approved decision. {item.part === "copy" ? "You check what students will see; the code is reviewed separately." : "You review the code; the copy and look are checked separately."}</div>
+        <p style={{ margin: "0 0 12px", color: "var(--mut)" }}>{item.card.summary}</p>
+        {card}
+        {mine ? keys(false) : waitNote}
+      </>
+    );
+  }
 
   // ---------------------------------------------------------------- finding
   if (item.kind === "finding") {
@@ -139,6 +158,37 @@ export function DecisionCard({ item, size, primary, actRef, before }: {
     const cap = ch?.caps.budget || c.cap || 0;
     const fs = opts as Finding[];
     const isBudget = c.kind === "budget";
+    if (c.kind === "time") {
+      const ch2 = (c.choices || []);
+      const pair = (
+        <div className="vs">
+          {item.findings.map((f, i) => (
+            <span key={f.id} style={{ display: "contents" }}>
+              {i > 0 && <span className="x">VS</span>}
+              <div className="opt"><div className="w">{big && <Avatar id={f.author} size="sm" />}↳ {tname(S, f)} · {nameOf(S, f.author)}</div><div className="t">{f.text}</div><div className="w">owner {nameOf(S, (S.conts[f.tid] as Thread)?.ownerId)}{S.people[(S.conts[f.tid] as Thread)?.ownerId]?.role ? ` · ${S.people[(S.conts[f.tid] as Thread)?.ownerId]?.role}` : ""}</div></div>
+            </span>
+          ))}
+        </div>
+      );
+      const choiceTiles = ch2.map((o, i) => (
+        <button key={o.id} className={`tile ${sel === i ? "sel" : ""}`} onClick={() => ui.setSel(item.id, i)}><span className="r" /><div className="t" style={big ? { fontSize: 15 } : undefined}>{o.label}</div></button>
+      ));
+      const acts = mine ? (
+        <div className={big ? "fa" : "acts"}>
+          <button className={btnCls} disabled={busy} onClick={confirm}>{ch2[sel]?.label || "Choose"}</button>
+          {c.state === "open" && <button className="lnk" disabled={busy} onClick={later}>Keep both for now</button>}
+          {keys(true)}
+        </div>
+      ) : waitNote;
+      const sub = `The plan and the codebase disagree on time. ${mine ? `You decide because you own #${ch?.name}.` : ""}`;
+      if (big) return (<><h2>{c.note}</h2><div className="sub2">{sub}</div>{pair}<div className="tiles">{choiceTiles}</div>{acts}</>);
+      return (
+        <div className={`ic conf ${primary && mine ? "need" : ""}`}>
+          <div className="head"><KindChip item={item} />{c.note}.{item.later && <span className="chip">kept both for now</span>}</div>
+          {pair}<div className="mini">{choiceTiles}</div>{acts}
+        </div>
+      );
+    }
     const chosen = fs[sel];
     const room = (f: Finding) => cap - approvedBudget(S, c.channelId, [f.id]) - (f.amount || 0);
     const others = (f: Finding) => fs.filter((o) => o.id !== f.id && o.status !== "approved");

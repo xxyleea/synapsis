@@ -1,6 +1,6 @@
 // One list of "things waiting for a decision", shared by the sidebar badges,
 // the Home dashboard and the inline chat cards, so they can never disagree.
-import type { Card, Channel, Conflict, Finding, Msg, PublicState, Thread } from "./types";
+import type { Card, Channel, Conflict, Finding, Msg, PRCard, PublicState, Thread } from "./types";
 
 export type ClashCard = Card & {
   agent: string;
@@ -22,7 +22,8 @@ interface Base {
 export type Item =
   | (Base & { kind: "finding"; finding: Finding })
   | (Base & { kind: "conflict"; conflict: Conflict; findings: Finding[] })
-  | (Base & { kind: "clash"; msg: Msg; card: ClashCard });
+  | (Base & { kind: "clash"; msg: Msg; card: ClashCard })
+  | (Base & { kind: "pr"; msg: Msg; card: PRCard; part: "copy" | "code" });
 
 export const money = (n: number | null | undefined, cur = "HK$") => (n == null ? "" : `${cur}${Math.round(n).toLocaleString("en-US")}`);
 export const kmoney = (n: number, cur = "HK$") => (Math.abs(n) >= 1000 ? `${cur}${+(n / 1000).toFixed(1)}k` : money(n, cur));
@@ -75,6 +76,14 @@ export function pendingItems(S: PublicState): Item[] {
       if (card?.type !== "iconflict" || card.state !== "open") continue;
       out.push({ id: m.id, kind: "clash", cid: m.cid, deciderId: deciderOf(S, m.cid), later: !!card.later, createdAt: m.at, msg: m, card });
     }
+  for (const c of Object.values(S.conts))
+    for (const m of c.messages) {
+      const card = m.card as PRCard | null | undefined;
+      if (card?.type !== "code" || card.state !== "open" || c.type !== "thread") continue;
+      const copyBy = chanOf(S, c.id)?.ownerId || null;
+      if (!card.approvals.copy) out.push({ id: `${m.id}:copy`, kind: "pr", part: "copy", cid: m.cid, deciderId: copyBy, later: false, createdAt: m.at, msg: m, card });
+      if (!card.approvals.code) out.push({ id: `${m.id}:code`, kind: "pr", part: "code", cid: m.cid, deciderId: c.ownerKind === "person" ? c.ownerId : copyBy, later: false, createdAt: m.at + 1, msg: m, card });
+    }
   return out.sort((a, b) => a.createdAt - b.createdAt);
 }
 
@@ -96,6 +105,8 @@ export const isMine = (i: Item, me: string) => !i.deciderId || i.deciderId === m
 export function titleOf(S: PublicState, i: Item) {
   if (i.kind === "finding") return i.finding.text;
   if (i.kind === "clash") return `${nameOf(S, i.card.agent)} got two different instructions`;
+  if (i.kind === "pr") return `PR #${i.card.pr} · ${i.card.title}`;
+  if (i.conflict.kind === "time") return i.conflict.note || "Not enough time before launch";
   if (i.conflict.kind === "budget") {
     const names = i.findings.map((f) => (S.conts[f.tid] as Thread)?.name).filter(Boolean);
     return `${names.length === 2 ? `${names[0]} and ${names[1]}` : names.join(", ")} don't fit in the budget together`;
@@ -106,6 +117,8 @@ export function titleOf(S: PublicState, i: Item) {
 export function kindLabel(i: Item): { text: string; cls: "acc" | "bad" } {
   if (i.kind === "finding") return { text: "Proposal", cls: "acc" };
   if (i.kind === "clash") return { text: "Instruction clash", cls: "bad" };
+  if (i.kind === "pr") return { text: i.part === "copy" ? "Copy and look" : "Code review", cls: "acc" };
+  if (i.conflict.kind === "time") return { text: "Time conflict", cls: "bad" };
   return { text: i.conflict.kind === "budget" ? "Budget conflict" : "Conflict", cls: "bad" };
 }
 

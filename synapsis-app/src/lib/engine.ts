@@ -2,8 +2,8 @@
 // Pure state changes happen inside `mutate`; model calls happen between mutations.
 import { mutate, load, create, storageMode } from "./store";
 import { ask, parseJSON, CALL_CAP, DEFAULT_MODEL, hasServerKey } from "./llm";
-import { newServer, person, FIXTURES } from "./seed";
-import type { Agent, Card, Channel, Conflict, Finding, FindingKind, FindingStatus, Msg, PublicState, ServerState, Thread } from "./types";
+import { newServer, person, FIXTURES, PR_FIXTURE } from "./seed";
+import type { Agent, Card, Channel, Conflict, Finding, FindingKind, FindingStatus, Msg, PublicState, ServerState, Thread, PRCard } from "./types";
 
 // ------------------------------------------------------------------ context
 /** One human action. Collects background work and enforces the agent loop breaker. */
@@ -358,6 +358,7 @@ export async function act(ctx: Ctx, me: string, b: Body): Promise<Record<string,
     case "resolveInstr": return resolveInstr(ctx, me, str("msg"), Number(b.i));
     case "sendBack": return sendBack(ctx, me, (b.fids as string[]) || [], str("note"));
     case "merged": return mutate(ctx.slug, (s) => { log(s, me, "merge", `${nameOf(s, me)} merged ${str("scope") || "the channel"}: ${str("summary")}`); sys(s, str("cid") || s.channelOrder[0], `${nameOf(s, me)} merged ${str("scope")}. ${str("summary")}`); return { ok: true }; });
+    case "approvePR": return approvePR(ctx, me, str("msg"), str("part") === "code" ? "code" : "copy");
     case "restore": return restore(ctx, me, str("hid"));
     case "setReply": return mutate(ctx.slug, (s) => { const a = s.agents[str("aid")]; if (!a) return { error: "No such agent." }; a.replyMode = str("mode") === "relevant" ? "relevant" : "mention"; return { ok: true }; });
     case "saveKey": return mutate(ctx.slug, (s) => { const k = str("key").trim(); if (k) s.secrets[me] = k; else delete s.secrets[me]; return { ok: true }; });
@@ -432,7 +433,7 @@ async function proposeSplit(ctx: Ctx, me: string, cid: string, m: Msg, arg: stri
     }
     const s = (await load(ctx.slug))!.state;
     const ppl = Object.values(s.people).sort((a, b) => a.joinedAt - b.joinedAt);
-    const items = tasks.map((t, i) => ({ name: t.replace(/\s+/g, "-"), task: t, owner: ppl.length ? ppl[i % ppl.length].id : me }));
+    const items = tasks.map((t, i) => ({ name: t.replace(/\s+/g, "-"), task: t, owner: s.template === "demo" && /growth/.test(t) && s.people.lia ? "lia" : s.template === "demo" && /pricing|build|code/.test(t) && s.people.utku ? "utku" : ppl.length ? ppl[i % ppl.length].id : me }));
     return { text: `Here's how I'd split this. Each sub-thread gets an agent and an owner.`, card: { type: "split", items, state: "pending", channel: chanOf(s, cid).id } };
   }, { replyTo: m.id }, 900);
 }
@@ -462,7 +463,7 @@ async function confirmSplit(ctx: Ctx, me: string, msgId: string) {
     c.state = "confirmed";
     const out: { tid: string; aid: string }[] = [];
     for (const it of c.items) {
-      const h0 = cap1(it.task.split(/\s+/)[0].replace(/[^\w]/g, "")) || "Agent";
+      const h0 = /\b(build|code|dev)/i.test(it.task) ? "Code" : cap1(it.task.split(/\s+/)[0].replace(/[^\w]/g, "")) || "Agent";
       let h = h0;
       let n = 2;
       while (byHandle(s, h)) h = h0 + n++;
@@ -491,6 +492,7 @@ async function firstPass(ctx: Ctx, aid: string, tid: string, i: number) {
   const a = s0.agents[aid];
   const fixKey = s0.template === "demo" ? Object.keys(FIXTURES).find((k) => a.task.includes(k)) : undefined;
   const isTry = ctx.slug.startsWith("try-");
+  if (s0.template === "demo" && /\b(build|code)/.test(a.task)) return codeAgentFirstPass(ctx, aid, tid, i, isTry);
   const delay = fixKey === "pricing" ? Number(process.env.DEMO_PRICING_DELAY_MS || (isTry ? 7000 : 18000)) : 600 + i * 500;
   await sleep(300 + i * 300);
   await agentSay(ctx, aid, tid, async () => ({ text: `Starting on ${a.task}. I'll post findings here as cards you can approve.` }), {}, 400);
@@ -524,6 +526,7 @@ async function agentRespond(ctx: Ctx, aid: string, m: Msg, fromCid: string) {
     }
   }
   await mutate(ctx.slug, (st) => tps.forEach((tp) => (st.agents[aid].instr[tp.tag] = { value: tp.value, by: m.author!, msg: m.id })));
+  if (s.template === "demo" && /\b(build|code)/.test(a.task)) return codeAgentSteer(ctx, aid, m, fromCid);
   const steered = fromCid !== where ? { cid: fromCid, by: m.author! } : null;
   if (steered) await mutate(ctx.slug, (st) => { sys(st, fromCid, `→ ${nameOf(st, m.author)} steered ${a.name} in #${(st.conts[where] as Thread).name}`, { card: { type: "jump", cid: where } }); });
   const clean = m.text.replace(/@\w+/g, "").trim();
@@ -639,7 +642,10 @@ async function decide(ctx: Ctx, me: string, fids: string[], status: FindingStatu
     new Set(done.map((f) => f.channelId)).forEach((c) => runRules(s, c, me));
     return { done };
   });
-  if (status === "approved" && res.done.length) await triggerRelevant(ctx, res.done, new Set());
+  if (status === "approved" && res.done.length) {
+    await triggerRelevant(ctx, res.done, new Set());
+    await maybeShip(ctx, res.done);
+  }
   return { ok: true };
 }
 
@@ -673,6 +679,25 @@ async function resolveConflict(ctx: Ctx, me: string, cidc: string, keep: string)
       log(s, me, "conflict", `${nameOf(s, me)} kept both options for now`);
       return { ok: true, revise: [] as string[], kept: null as Finding | null };
     }
+    if (c.kind === "time") {
+      const ch2 = c.choices?.find((x) => x.id === keep);
+      if (!ch2) return { error: "Unknown option." };
+      const fs = c.findingIds.map((id) => s.findings[id]).filter(Boolean);
+      const plan = fs.find((f) => !s.agents[f.author] || !/\b(build|code)/.test(s.agents[f.author].task)) || fs[0];
+      if (keep === "later" && plan) { plan.text = "Referral codes for ambassadors in week 2, after launch"; plan.edited = true; }
+      if (keep === "move") for (const t of threads(s)) if (t.channelId === c.channelId && t.deadline) t.deadline = "Wed";
+      c.resolution = keep === "later" ? "Launch without referral codes, add them in week 2" : "Moved launch to Wednesday so referral codes make it";
+      // The plan item is the decision; the Code Agent's estimate was input to it, so it's marked handled, not approved.
+      for (const f of fs) {
+        if (f === plan) { if (f.status !== "approved") { f.status = "approved"; f.decidedBy = me; f.decidedAt = Date.now(); } }
+        else { f.status = "superseded"; f.reason = `handled · ${c.resolution.toLowerCase()}`; f.decidedBy = null; }
+      }
+      c.state = "resolved";
+      c.resolvedBy = me;
+      log(s, me, "conflict", `${nameOf(s, me)} resolved a time conflict: ${c.resolution}`);
+      sys(s, c.channelId, `${nameOf(s, me)} resolved the conflict: ${c.resolution}.`);
+      return { ok: true, revise: [] as string[], kept: null as Finding | null };
+    }
     const k = s.findings[keep];
     if (!k) return { error: "Unknown option." };
     if (k.status !== "approved") { k.status = "approved"; k.decidedBy = me; k.decidedAt = Date.now(); }
@@ -701,7 +726,10 @@ async function resolveConflict(ctx: Ctx, me: string, cidc: string, keep: string)
     if (a) skip.add(a);
     if (ctx.allow()) ctx.bg(revise(ctx, a!, fid, res.kept?.id || null));
   }
-  if (res.kept) await triggerRelevant(ctx, [res.kept], skip);
+  if (res.kept) {
+    await triggerRelevant(ctx, [res.kept], skip);
+    await maybeShip(ctx, [res.kept]);
+  }
   return { ok: true };
 }
 
@@ -872,12 +900,120 @@ export async function makeTryServer() {
   const slug = `try-${Math.random().toString(36).slice(2, 8)}`;
   await create(newServer(slug, "demo"));
   const ctx = new Ctx(slug);
-  const m = await mutate(slug, (s) => post(s, "launch", { atype: "person", author: "lia", text: "@Coordinator split this into growth and pricing" }));
+  const m = await mutate(slug, (s) => post(s, "launch", { atype: "person", author: "lia", text: "@Coordinator split this into growth, pricing and build" }));
   const items = [
     { name: "growth", task: "growth", owner: "lia" },
     { name: "pricing", task: "pricing", owner: "utku" },
+    { name: "build", task: "build", owner: "utku" },
   ];
   const sm = await mutate(slug, (s) => post(s, "launch", { atype: "agent", author: "coordinator", text: "Here's how I'd split this. Each sub-thread gets an agent and an owner.", replyTo: m.id, card: { type: "split", items, state: "pending", channel: "launch" } }));
   await confirmSplit(ctx, "lia", sm.id);
   return { slug, ctx };
+}
+
+
+// ------------------------------------------------------------------ Code Agent (scripted in the demo)
+const isCodeAgent = (s: ServerState, aid: string) => !!s.agents[aid] && /\b(build|code)/.test(s.agents[aid].task);
+const codeAgentOf = (s: ServerState, channelId: string) => Object.values(s.agents).find((a) => a.threadId && (s.conts[a.threadId] as Thread)?.channelId === channelId && isCodeAgent(s, a.id));
+
+/** Reads the team's drafts against the repo and flags anything that can't be built in time. */
+async function codeAgentFirstPass(ctx: Ctx, aid: string, tid: string, i: number, isTry: boolean) {
+  await sleep(300 + i * 300);
+  await agentSay(ctx, aid, tid, async () => ({ text: "Watching the team's decisions. I'll check what can be built before launch, and ship approved ones as pull requests." }), {}, 400);
+  await sleep(Number(process.env.DEMO_BUILD_DELAY_MS || (isTry ? 3500 : 6000)));
+  const s0 = (await load(ctx.slug))!.state;
+  const ref = Object.values(s0.findings).find((f) => f.tag === "referrals" && (f.status === "draft" || f.status === "skipped"));
+  if (!ref) return;
+  await agentSay(ctx, aid, tid, async () => ({
+    text: `Checked the repo against the drafts. One of them won't make launch:`,
+    findings: [{ kind: "Risk", text: "No referral system exists yet. Referral codes need about 6 days to build", tag: "referrals" }],
+    fixture: true,
+    after: (s: ServerState, m: Msg) => {
+      const mine = ((m.card?.ids as string[]) || [])[0];
+      const r = s.findings[ref.id];
+      if (!mine || !r || (r.status !== "draft" && r.status !== "skipped")) return;
+      const launch = (s.conts[r.tid] as Thread)?.deadline || "Fri";
+      const c: Conflict = {
+        id: uid(s, "c"), channelId: r.channelId, kind: "time", tag: "referrals", findingIds: [r.id, mine], msgIds: [], state: "open",
+        note: `Referral codes need about 6 days to build. Launch is ${/^fri/i.test(launch) ? "Friday, in 3 days" : launch}`,
+        choices: [{ id: "later", label: "Launch without, add in week 2" }, { id: "move", label: "Move launch to Wed" }],
+        createdAt: Date.now(),
+      };
+      s.conflicts[c.id] = c;
+      for (const cid of new Set([r.channelId, r.tid, tid])) c.msgIds.push(sys(s, cid, "Time conflict", { card: { type: "conflict", id: c.id } }).id);
+    },
+  }), {}, 900);
+}
+
+/** An approved decision that needs code: the Code Agent picks it up and opens a PR for two approvals. */
+async function maybeShip(ctx: Ctx, approved: Finding[]) {
+  const s = (await load(ctx.slug))!.state;
+  if (s.template !== "demo") return;
+  for (const f of approved) {
+    const t = s.conts[f.tid] as Thread;
+    if (!t || !/pricing/.test(t.task) || f.tag !== "budget" || !/student/i.test(f.text)) continue;
+    const code = codeAgentOf(s, f.channelId);
+    if (!code?.threadId) continue;
+    const already = Object.values(s.conts).some((c) => c.messages.some((m) => m.card?.type === "code" && m.card.fid === f.id));
+    if (already) continue;
+    const ch = s.conts[f.channelId] as Channel;
+    await mutate(ctx.slug, (st) => { sys(st, f.tid, `→ ${code.name} picked this up in ↳ ${(st.conts[code.threadId!] as Thread).name}`, { card: { type: "jump", cid: code.threadId } }); });
+    ctx.bg(agentSay(ctx, code.id, code.threadId, async () => {
+      const card: PRCard = {
+        type: "code", fid: f.id, ...PR_FIXTURE,
+        summary: `Picked up the approved decision "${f.text}${f.amount ? `, ${money(f.amount, ch.caps.currency)}` : ""}". Students with a .edu.hk email now see the student price at checkout, and the signup page says so.`,
+        approvals: { copy: null, code: null }, state: "open",
+      };
+      return { text: card.summary, card };
+    }, {}, 2600));
+  }
+}
+
+async function approvePR(ctx: Ctx, me: string, msgId: string, part: "copy" | "code") {
+  return mutate(ctx.slug, (s) => {
+    const m = findMsg(s, msgId);
+    const c = m?.card as PRCard | undefined;
+    if (!m || c?.type !== "code" || c.state !== "open") return { error: "That change was already handled." };
+    const t = s.conts[m.cid] as Thread;
+    const ch = s.conts[t.channelId] as Channel;
+    const who = part === "copy" ? ch.ownerId : t.ownerId;
+    if (who && who !== me && s.people[who]) return { error: `${nameOf(s, who)} approves the ${part === "copy" ? "copy and look" : "code"} here.` };
+    if (c.approvals[part]) return { error: "Already approved." };
+    c.approvals[part] = { by: me, at: Date.now() };
+    log(s, me, "approved", `${nameOf(s, me)} approved the ${part === "copy" ? "copy and look" : "code"} of PR #${c.pr}`);
+    if (c.approvals.copy && c.approvals.code) {
+      c.state = "shipped";
+      const f = s.findings[c.fid];
+      if (f) f.shipped = `PR #${c.pr}`;
+      log(s, me, "shipped", `PR #${c.pr} shipped: ${c.title}`);
+      sys(s, m.cid, `PR #${c.pr} merged · ${c.title}. Copy ${nameOf(s, c.approvals.copy.by)}, code ${nameOf(s, c.approvals.code.by)}.`);
+      if (f) sys(s, t.channelId, `Shipped: “${f.text}” is live (PR #${c.pr}).`);
+    }
+    return { ok: true, shipped: c.state === "shipped" };
+  });
+}
+
+/** Steering the Code Agent in plain words: it changes the signup copy and resets the copy approval. */
+async function codeAgentSteer(ctx: Ctx, aid: string, m: Msg, fromCid: string) {
+  const s0 = (await load(ctx.slug))!.state;
+  const a = s0.agents[aid];
+  const where = a.threadId!;
+  const steered = fromCid !== where ? { cid: fromCid, by: m.author! } : null;
+  if (steered) await mutate(ctx.slug, (st) => { sys(st, fromCid, `→ ${nameOf(st, m.author)} steered ${a.name} in #${(st.conts[where] as Thread).name}`, { card: { type: "jump", cid: where } }); });
+  const quoted = m.text.match(/["“']([^"”']{3,80})["”']/)?.[1] || m.text.replace(/@\w+/g, "").match(/\bsay\s+(.{3,80})$/i)?.[1]?.trim();
+  return agentSay(ctx, aid, where, async () => {
+    const st = (await load(ctx.slug))!.state;
+    const open = st.conts[where].messages.map((x) => x.card).find((c) => c?.type === "code" && c.state === "open") as PRCard | undefined;
+    if (!open || !quoted) return { text: open ? "Tell me the exact words in quotes and I'll update the page." : "Nothing to change yet. I'll pick up the next approved decision that needs code." };
+    return {
+      text: `Updated the signup page to say “${quoted}”. Preview is on PR #${open.pr}; the copy needs a fresh look.`,
+      after: (s: ServerState) => {
+        const c = s.conts[where].messages.map((x) => x.card).find((x) => x?.type === "code" && x.state === "open") as PRCard | undefined;
+        if (!c) return;
+        c.preview = { ...c.preview, sub: quoted };
+        c.approvals.copy = null;
+        c.steps = [...c.steps.filter((x) => x.file !== "app/signup/page.tsx"), { op: "edit", file: "app/signup/page.tsx", add: 14, del: 5 }];
+      },
+    };
+  }, { replyTo: m.id, steeredFrom: steered }, 1100);
 }
