@@ -1,0 +1,153 @@
+// Shared types for one Synapsis server. The whole server is stored as one
+// versioned JSON document (see store.ts); the browser gets it with secrets removed.
+
+export type ReplyMode = "mention" | "relevant";
+export type FindingStatus = "draft" | "approved" | "rejected" | "skipped" | "superseded";
+export type FindingKind = "Decision" | "Recommendation" | "Risk" | "Open question" | "Note";
+
+export interface Person {
+  id: string;
+  name: string;
+  handle: string;
+  ini: string;
+  joinedAt: number;
+  lastSeen: number;
+}
+
+export interface Agent {
+  id: string;
+  name: string;
+  handle: string;
+  task: string;
+  threadId: string | null; // null = server-level agent (Coordinator, Pitch…)
+  ownerId: string | null; // person whose key pays (bring your own agent)
+  model: string | null; // OpenRouter model id; null = server default
+  instructions: string;
+  replyMode: ReplyMode;
+  status: "idle" | "working" | "paused";
+  instr: Record<string, { value: string; by: string; msg: string }>;
+  builtin?: "coordinator";
+}
+
+export interface Card {
+  type: string;
+  [k: string]: unknown;
+}
+
+export interface Msg {
+  id: string;
+  cid: string;
+  atype: "person" | "agent" | "system";
+  author?: string;
+  text: string;
+  time: string;
+  at: number;
+  replyTo?: string | null;
+  visibleTo?: string | null;
+  steeredFrom?: { cid: string; by: string } | null;
+  card?: Card | null;
+}
+
+export interface Channel {
+  id: string;
+  type: "channel";
+  name: string;
+  goal: string;
+  caps: { budget?: number; currency: string };
+  ownerId: string | null;
+  messages: Msg[];
+}
+
+export interface Thread {
+  id: string;
+  type: "thread";
+  channelId: string;
+  name: string;
+  task: string;
+  ownerKind: "person" | "agent";
+  ownerId: string;
+  status: "working" | "waiting" | "conflict" | "done" | "idle";
+  deadline: string | null;
+  agents: string[];
+  people: string[];
+  findings: string[];
+  messages: Msg[];
+}
+
+export type Cont = Channel | Thread;
+
+export interface Finding {
+  id: string;
+  tid: string;
+  channelId: string;
+  author: string; // agent or person id
+  msg: string;
+  kind: FindingKind;
+  text: string;
+  tag: string | null;
+  amount: number | null;
+  status: FindingStatus;
+  suggest: { verdict: "keep" | "reject"; why: string } | null;
+  decidedBy: string | null;
+  decidedAt: number | null;
+  reason: string | null; // why it was rejected / superseded / sent back
+  fixture?: boolean;
+  edited?: boolean;
+  createdAt: number;
+}
+
+export interface Conflict {
+  id: string;
+  channelId: string;
+  kind: "budget" | "instruction" | "ai";
+  tag: string;
+  findingIds: string[];
+  msgIds: string[]; // conflict cards posted (channel + each sub-thread)
+  state: "open" | "kept_both" | "resolved";
+  total?: number;
+  cap?: number;
+  note?: string;
+  resolution?: string;
+  resolvedBy?: string;
+  createdAt: number;
+}
+
+export interface HistoryEntry {
+  id: string;
+  at: number;
+  time: string;
+  actor: string;
+  action: string;
+  text: string;
+  statuses: Record<string, FindingStatus>; // snapshot used by "return to this checkpoint"
+}
+
+export interface ServerState {
+  slug: string;
+  name: string;
+  template: "demo" | "blank";
+  createdAt: number;
+  seq: number;
+  people: Record<string, Person>;
+  agents: Record<string, Agent>;
+  conts: Record<string, Cont>;
+  channelOrder: string[];
+  threadOrder: string[];
+  findings: Record<string, Finding>;
+  conflicts: Record<string, Conflict>;
+  history: HistoryEntry[];
+  typing: Record<string, string[]>;
+  usage: { calls: number; tokens: number; cost: number; lastError: string | null; byAgent?: Record<string, { calls: number; tokens: number; cost: number }> };
+  settings: {
+    approval: "human" | "ai";
+    conflictDecider: "owner" | "vote";
+    aiCheckEvery: number;
+  };
+  secrets: Record<string, string>; // personId -> OpenRouter key. Never sent to browsers.
+}
+
+export interface PublicState extends Omit<ServerState, "secrets"> {
+  keys: Record<string, boolean>; // which people have saved a key
+  mode: { storage: "local" | "supabase"; ai: "live" | "scripted"; serverKey: boolean; cap: number; defaultModel: string };
+  version: number;
+}

@@ -1,0 +1,339 @@
+"use client";
+import { useEffect, useMemo, useState } from "react";
+import type { Channel, Finding, PublicState, Thread } from "@/lib/types";
+import { approvedBudget, chanOf, isMine, money, nameOf, threadsOf, titleOf, where } from "@/lib/decisions";
+import { KindChip } from "./DecisionCard";
+import { Avatar, hhmm, useUI, type Modal } from "./ui";
+
+function Overlay({ children, narrow }: { children: React.ReactNode; narrow?: boolean }) {
+  const ui = useUI();
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && ui.setModal(null);
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [ui]);
+  return (
+    <div className="ov" onMouseDown={(e) => e.target === e.currentTarget && ui.setModal(null)}>
+      <div className={`mx ${narrow ? "narrow" : ""}`} role="dialog" aria-modal="true">{children}</div>
+    </div>
+  );
+}
+
+export function Modals({ modal }: { modal: Modal }) {
+  if (!modal) return null;
+  switch (modal.type) {
+    case "split": return <SplitModal cid={modal.cid} />;
+    case "merge": return <MergeModal scope={modal.scope} />;
+    case "export": return <ExportModal />;
+    case "settings": return <SettingsModal />;
+    case "handover": return <HandoverModal tid={modal.tid} />;
+    case "agent": return <AgentModal aid={modal.aid} />;
+  }
+}
+
+// ------------------------------------------------------------------ split
+export function SplitModal({ cid }: { cid: string }) {
+  const ui = useUI();
+  const { S, me } = ui;
+  const ch = chanOf(S, cid);
+  const ppl = Object.values(S.people).sort((a, b) => a.joinedAt - b.joinedAt);
+  const has = (n: string) => threadsOf(S, ch.id).some((t) => t.name === n);
+  const first = S.template === "demo" && !has("growth") && !has("pricing")
+    ? [{ name: "growth", task: "growth", owner: S.people.lia ? "lia" : me }, { name: "pricing", task: "pricing", owner: S.people.utku ? "utku" : me }]
+    : [{ name: "", task: "", owner: me }, { name: "", task: "", owner: ppl[1]?.id || me }];
+  const [rows, setRows] = useState(first);
+  const [busy, setBusy] = useState(false);
+  const set = (i: number, k: "name" | "task" | "owner", v: string) => setRows((r) => r.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+  const ready = rows.filter((r) => r.name.trim());
+  async function create() {
+    setBusy(true);
+    const r = await ui.api("split", { cid: ch.id, items: ready.map((x) => ({ ...x, task: x.task.trim() || x.name })) });
+    setBusy(false);
+    if (r.ok) {
+      ui.setModal(null);
+      ui.toast(`Created ${ready.map((x) => "↳ " + x.name.trim().toLowerCase().replace(/\s+/g, "-")).join(", ")}. Agents are starting.`);
+    }
+  }
+  return (
+    <Overlay>
+      <h2>Split #{ch.name}</h2>
+      <div className="mut">Each sub-thread gets an owner and its own agent. The owner approves what the agent proposes.{ch.goal ? ` Goal: ${ch.goal}.` : ""}</div>
+      <div className="srow h"><span>Sub-thread</span><span className="tk">What the agent works on</span><span>Owner</span><span /></div>
+      {rows.map((r, i) => (
+        <div key={i} className="srow">
+          <input className="inp" value={r.name} placeholder={i === 0 ? "research" : "build"} onChange={(e) => set(i, "name", e.target.value)} autoFocus={i === 0} aria-label="Sub-thread name" />
+          <input className="inp tk" value={r.task} placeholder={r.name ? `${r.name}` : "e.g. pricing for launch month"} onChange={(e) => set(i, "task", e.target.value)} aria-label="Task" />
+          <select className="inp" value={r.owner} onChange={(e) => set(i, "owner", e.target.value)} aria-label="Owner">
+            {ppl.map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === me ? " (you)" : ""}</option>)}
+          </select>
+          <button className="rm" onClick={() => setRows((x) => x.filter((_, j) => j !== i))} aria-label="Remove" disabled={rows.length < 2}>×</button>
+        </div>
+      ))}
+      <div style={{ display: "flex", gap: 18, marginTop: 12 }}>
+        {rows.length < 6 && <button className="lnk" onClick={() => setRows((x) => [...x, { name: "", task: "", owner: me }])}>+ Add a sub-thread</button>}
+        <button className="lnk" onClick={() => { ui.setModal(null); ui.api("send", { cid: ch.id, text: "/split" }); ui.toast(`Coordinator is drafting a split in #${ch.name}.`, "info"); ui.go(ch.id); }}>Let Coordinator suggest one</button>
+      </div>
+      <div className="mf">
+        <button className="lnk" onClick={() => ui.setModal(null)}>Cancel</button>
+        <button className="btn lg" disabled={!ready.length || busy} onClick={create}>Create {ready.length || ""} sub-thread{ready.length === 1 ? "" : "s"}</button>
+      </div>
+    </Overlay>
+  );
+}
+
+// ------------------------------------------------------------------ merge report
+export function MergeModal({ scope }: { scope: string }) {
+  const ui = useUI();
+  const { S, me } = ui;
+  const target = S.conts[scope] || threadsOf(S).find((t) => t.name.toLowerCase() === scope.toLowerCase()) || S.conts[S.channelOrder[0]];
+  const isThread = target.type === "thread";
+  const ch = chanOf(S, target.id);
+  const ts = isThread ? [target as Thread] : threadsOf(S, target.id);
+  const cids = new Set([target.id, ...ts.map((t) => t.id)]);
+  const all = ts.flatMap((t) => t.findings.map((id) => S.findings[id])).filter(Boolean) as Finding[];
+  const kept = all.filter((f) => f.status === "approved");
+  const notKept = all.filter((f) => f.status === "rejected");
+  const open = ui.items.filter((i) => cids.has(i.cid));
+  const [choice, setChoice] = useState<Record<string, "keep" | "reject" | "later">>({});
+  const [back, setBack] = useState<Record<string, boolean>>({});
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const label = isThread ? `↳ ${target.name}` : `#${target.name}`;
+  const ch1 = (f: Finding) => choice[f.id] || (f.suggest?.verdict === "keep" ? "keep" : f.suggest?.verdict === "reject" ? "reject" : "later");
+  const openF = open.filter((i) => i.kind === "finding" && isMine(i, me)).map((i) => (i as Extract<typeof i, { kind: "finding" }>).finding);
+  const backIds = Object.keys(back).filter((k) => back[k]);
+  const src = (f: Finding) => <span className="src" onClick={() => ui.gotoMsg(f.tid, f.msg)}>{where(S, f.tid)} · {nameOf(S, f.author)}</span>;
+  const tick = (f: Finding) => <label className="s" style={{ display: "flex", gap: 6, alignItems: "center", whiteSpace: "nowrap", cursor: "pointer" }}><input type="checkbox" checked={!!back[f.id]} onChange={(e) => setBack({ ...back, [f.id]: e.target.checked })} />send back</label>;
+
+  async function merge() {
+    setBusy(true);
+    const keep = openF.filter((f) => ch1(f) === "keep").map((f) => f.id);
+    const rej = openF.filter((f) => ch1(f) === "reject").map((f) => f.id);
+    if (keep.length) await ui.api("approveMany", { fids: keep });
+    if (rej.length) await ui.api("rejectMany", { fids: rej });
+    const keptN = kept.length + keep.length;
+    const left = open.length - keep.length - rej.length;
+    await ui.api("merged", { scope: label, cid: ch.id, summary: `${keptN} kept, ${notKept.length + rej.length} not kept${left ? `, ${left} still open` : ""}.` });
+    setBusy(false);
+    ui.setModal({ type: "export" });
+    ui.burst(window.innerWidth / 2, window.innerHeight / 2 - 140, 18);
+  }
+  async function sendBack() {
+    setBusy(true);
+    const r = await ui.api("sendBack", { fids: backIds, note: note || "needs more work" });
+    setBusy(false);
+    if (r.ok) { ui.setModal(null); ui.toast(`Sent ${backIds.length} back. The agent is on it.`, "info"); }
+  }
+
+  return (
+    <Overlay>
+      <h2>{isThread ? `Merge ${label}` : `Wrap up ${label}`}</h2>
+      <div className="mut">{isThread ? "What this sub-thread produced." : `What ${ts.length} sub-thread${ts.length === 1 ? "" : "s"} produced.`} Most things were decided along the way; anything left is asked once more. You can still skip it.</div>
+      <h5 className="lbl">Kept · {kept.length}</h5>
+      {kept.length ? kept.map((f) => (
+        <div key={f.id} className="mrow"><span className="okc">✓</span><div style={{ flex: 1 }}>{f.text}{f.amount ? ` · ${money(f.amount, ch.caps.currency)}` : ""}<div className="s">{src(f)} · approved by {nameOf(S, f.decidedBy)}</div></div>{tick(f)}</div>
+      )) : <div className="mrow mut">Nothing yet</div>}
+      {open.length > 0 && <h5 className="lbl">Still open · {open.length}</h5>}
+      {open.map((i) => {
+        if (i.kind === "finding" && isMine(i, me)) {
+          const f = i.finding;
+          const c = ch1(f);
+          return (
+            <div key={i.id} className="mrow">
+              <span className="accc">•</span>
+              <div style={{ flex: 1 }}>{f.text}{f.amount ? ` · ${money(f.amount, ch.caps.currency)}` : ""}<div className="s">{src(f)}{f.suggest ? ` · AI suggests ${f.suggest.verdict}` : ""}</div></div>
+              <div className="seg" role="radiogroup" aria-label="Decision">
+                <button className={c === "keep" ? "on k" : ""} onClick={() => setChoice({ ...choice, [f.id]: "keep" })}>Keep</button>
+                <button className={c === "reject" ? "on x" : ""} onClick={() => setChoice({ ...choice, [f.id]: "reject" })}>Reject</button>
+                <button className={c === "later" ? "on" : ""} onClick={() => setChoice({ ...choice, [f.id]: "later" })}>Later</button>
+              </div>
+              {tick(f)}
+            </div>
+          );
+        }
+        return (
+          <div key={i.id} className="mrow">
+            <KindChip item={i} />
+            <div style={{ flex: 1 }}>{titleOf(S, i)}<div className="s">{where(S, i.cid)}{isMine(i, me) ? "" : ` · ${nameOf(S, i.deciderId)} decides`}</div></div>
+            <button className="lnk" onClick={() => { ui.setModal(null); ui.go("home"); ui.setPick(i.id); }}>{isMine(i, me) ? "Decide now" : "View"}</button>
+          </div>
+        );
+      })}
+      <h5 className="lbl">Not kept · {notKept.length}</h5>
+      {notKept.length ? notKept.map((f) => (
+        <div key={f.id} className="mrow"><span className="badc">✕</span><div style={{ flex: 1, color: "var(--mut)" }}>{f.text}<div className="s">{f.reason || "rejected"} · {src(f)}</div></div></div>
+      )) : <div className="mrow mut">None</div>}
+      {backIds.length > 0 && (
+        <div className="rowf" style={{ marginTop: 14 }}>
+          <input className="inp" placeholder="What should the agent change?" value={note} onChange={(e) => setNote(e.target.value)} />
+          <button className="btn ghost" disabled={busy} onClick={sendBack}>Send {backIds.length} back</button>
+        </div>
+      )}
+      <div className="mf">
+        <button className="lnk" onClick={() => ui.setModal(null)}>Not now</button>
+        <button className="btn lg" disabled={busy} onClick={merge}>Merge &amp; export</button>
+      </div>
+    </Overlay>
+  );
+}
+
+// ------------------------------------------------------------------ export
+export function exportMarkdown(S: PublicState) {
+  const ch = S.conts[S.channelOrder[0]] as Channel;
+  const dec = Object.values(S.findings).filter((f) => f.status === "approved").sort((a, b) => (a.decidedAt || 0) - (b.decidedAt || 0));
+  const lines = [
+    `# ${S.name} · approved decisions`,
+    "",
+    ch.goal ? `Goal: ${ch.goal}` : "",
+    ch.caps.budget ? `Budget: ${money(approvedBudget(S, ch.id), ch.caps.currency)} of ${money(ch.caps.budget, ch.caps.currency)}` : "",
+    "",
+    ...dec.map((f) => `- **${f.text}**${f.amount ? ` (${money(f.amount, ch.caps.currency)})` : ""}. ${where(S, f.tid)}, ${nameOf(S, f.author)}, approved by ${nameOf(S, f.decidedBy)}${f.decidedAt ? " " + hhmm(f.decidedAt) : ""}`),
+    dec.length ? "" : "_Nothing approved yet._",
+    "",
+    "_Exported from Synapsis. Only approved decisions are included._",
+  ];
+  return lines.filter((l, i, a) => !(l === "" && a[i - 1] === "")).join("\n");
+}
+
+export function ExportModal() {
+  const ui = useUI();
+  const md = useMemo(() => exportMarkdown(ui.S), [ui.S]);
+  return (
+    <Overlay>
+      <h2>Export decisions</h2>
+      <div className="mut">Paste into Discord, Google Docs or GitHub. Every line keeps its source and who approved it.</div>
+      <pre className="md">{md}</pre>
+      <div className="mf">
+        <button className="lnk" onClick={() => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([md], { type: "text/markdown" })); a.download = `${ui.S.slug}-decisions.md`; a.click(); }}>Download .md</button>
+        <button className="lnk" onClick={() => ui.setModal(null)}>Close</button>
+        <button className="btn lg" onClick={() => { navigator.clipboard?.writeText(md); ui.toast("Copied to clipboard"); }}>Copy Markdown</button>
+      </div>
+    </Overlay>
+  );
+}
+
+// ------------------------------------------------------------------ settings
+export function SettingsModal() {
+  const ui = useUI();
+  const { S, me } = ui;
+  const [key, setKey] = useState("");
+  const [ag, setAg] = useState({ name: "", task: "", model: "", instructions: "", replyMode: "mention" });
+  const link = typeof window !== "undefined" ? `${window.location.origin}/s/${S.slug}` : "";
+  return (
+    <Overlay>
+      <h2>Settings</h2>
+      <div className="mut">{S.name} · {S.mode.storage === "supabase" ? "saved in Supabase" : "local mode (resets when the server restarts)"} · agents {S.mode.ai === "live" ? "live" : "scripted"}</div>
+
+      <div className="card2">
+        <h4>Invite your team</h4>
+        <div className="mut" style={{ fontSize: 13 }}>Anyone with the link picks a name and joins. No accounts.</div>
+        <div className="rowf" style={{ marginTop: 10 }}>
+          <input className="inp" readOnly value={link} onFocus={(e) => e.target.select()} aria-label="Invite link" />
+          <button className="btn ghost" onClick={() => { navigator.clipboard?.writeText(link); ui.toast("Invite link copied.", "info"); }}>Copy</button>
+        </div>
+      </div>
+
+      <div className="card2">
+        <h4>Your AI key</h4>
+        <div className="mut" style={{ fontSize: 13 }}>Paste an OpenRouter key. Agents you own run on it. It stays on the server and other members never see it. {S.keys[me] ? <b className="okc">You have a key saved.</b> : S.mode.serverKey ? "Without one, your agents use this server's key." : "Without one, agents use scripted replies."}</div>
+        <div className="rowf" style={{ marginTop: 10 }}>
+          <input className="inp" type="password" placeholder="sk-or-…" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" aria-label="OpenRouter key" />
+          <button className="btn ghost" disabled={!key && !S.keys[me]} onClick={async () => { const r = await ui.api("saveKey", { key }); if (r.ok) { ui.toast(key ? "Key saved." : "Key removed.", "info"); setKey(""); } }}>{key ? "Save key" : "Remove key"}</button>
+        </div>
+      </div>
+
+      <div className="card2">
+        <h4>Add your agent</h4>
+        <div className="mut" style={{ fontSize: 13 }}>It starts from the team&apos;s approved decisions only, and runs on your key.</div>
+        <label className="fld">Name<input className="inp" value={ag.name} onChange={(e) => setAg({ ...ag, name: e.target.value })} placeholder="Pitch" /></label>
+        <label className="fld">What it works on<input className="inp" value={ag.task} onChange={(e) => setAg({ ...ag, task: e.target.value })} placeholder="writing the 5-minute pitch" /></label>
+        <label className="fld">Model <span className="h">OpenRouter id, optional</span><input className="inp" value={ag.model} onChange={(e) => setAg({ ...ag, model: e.target.value })} placeholder={S.mode.defaultModel} /></label>
+        <label className="fld">Instructions<textarea className="inp" value={ag.instructions} onChange={(e) => setAg({ ...ag, instructions: e.target.value })} placeholder="Be concise. Tie ideas to the budget." /></label>
+        <label className="fld">Replies<select className="inp" value={ag.replyMode} onChange={(e) => setAg({ ...ag, replyMode: e.target.value })}><option value="mention">Only when @mentioned</option><option value="relevant">Joins in when relevant</option></select></label>
+        <div style={{ marginTop: 14 }}>
+          <button className="btn" disabled={!ag.name.trim()} onClick={async () => {
+            const r = await ui.api("createAgent", ag);
+            if (r.ok) { ui.toast(`@${r.handle} joined. It starts from approved decisions only.`); setAg({ name: "", task: "", model: "", instructions: "", replyMode: "mention" }); }
+          }}>Add agent</button>
+        </div>
+      </div>
+
+      <div className="card2">
+        <h4>Team rules</h4>
+        <dl className="kv">
+          <dt>Approving</dt><dd>People approve; AI suggests keep or reject</dd>
+          <dt>Conflicts</dt><dd>{S.settings.conflictDecider === "owner" ? "The channel owner decides" : "Group vote"}</dd>
+          <dt>Agent replies</dt><dd>At most 3 agent replies per human action</dd>
+          <dt>Model calls</dt><dd>{S.usage.calls} of {S.mode.cap} used</dd>
+        </dl>
+      </div>
+
+      {S.template === "demo" && (
+        <div className="card2">
+          <h4>Demo server</h4>
+          <div className="mut" style={{ fontSize: 13 }}>Clears messages, sub-threads and decisions. People and keys stay.</div>
+          <div style={{ marginTop: 10 }}><button className="btn ghost" onClick={async () => { if (confirm("Reset this demo server? Messages, sub-threads and decisions are cleared.")) { const r = await ui.api("reset"); if (r.ok) { ui.setModal(null); ui.go("home"); ui.toast("Demo reset.", "info"); } } }}>Reset demo</button></div>
+        </div>
+      )}
+      <div className="mf"><button className="lnk" onClick={() => ui.setModal(null)}>Close</button></div>
+    </Overlay>
+  );
+}
+
+// ------------------------------------------------------------------ hand over
+export function HandoverModal({ tid }: { tid: string }) {
+  const ui = useUI();
+  const { S } = ui;
+  const t = S.conts[tid] as Thread;
+  const [to, setTo] = useState("");
+  if (!t) return null;
+  return (
+    <Overlay narrow>
+      <h2>Hand over ↳ {t.name}</h2>
+      <div className="mut">The new owner gets the full context: {t.messages.filter((m) => m.atype !== "system").length} messages and {t.findings.length} findings. They decide what the agent proposes from now on.</div>
+      <label className="fld">New owner
+        <select className="inp" value={to} onChange={(e) => setTo(e.target.value)}>
+          <option value="">Choose a person or agent…</option>
+          {Object.values(S.people).filter((p) => p.id !== t.ownerId).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          {Object.values(S.agents).filter((a) => a.id !== t.ownerId).map((a) => <option key={a.id} value={a.id}>{a.name} (agent)</option>)}
+        </select>
+      </label>
+      <div className="mf">
+        <button className="lnk" onClick={() => ui.setModal(null)}>Cancel</button>
+        <button className="btn lg" disabled={!to} onClick={async () => { const r = await ui.api("handover", { tid, to }); if (r.ok) { ui.setModal(null); ui.toast(`↳ ${t.name} now belongs to ${nameOf(S, to)}.`, "info"); } }}>Hand over</button>
+      </div>
+    </Overlay>
+  );
+}
+
+// ------------------------------------------------------------------ agent profile
+export function AgentModal({ aid }: { aid: string }) {
+  const ui = useUI();
+  const { S } = ui;
+  const a = S.agents[aid];
+  if (!a) return null;
+  const on = a.replyMode === "relevant";
+  const u = S.usage.byAgent?.[aid];
+  return (
+    <Overlay narrow>
+      <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
+        <Avatar id={aid} size="lg" />
+        <div><h2 style={{ margin: 0 }}>{a.name}</h2><div className="mut" style={{ fontSize: 13 }}>{a.builtin ? "Built in · works across the server" : a.threadId ? `Works in ${where(S, a.threadId)}` : "Server-level agent"}</div></div>
+      </div>
+      <dl className="kv">
+        <dt>Works on</dt><dd>{a.task}</dd>
+        <dt>Status</dt><dd>{a.status === "paused" ? <span className="badc">paused · waiting for a choice</span> : a.status}</dd>
+        <dt>Key</dt><dd>{a.ownerId ? `${nameOf(S, a.ownerId)}'s ${S.keys[a.ownerId] ? "OpenRouter key" : "agent · server key"}` : "Server key"}</dd>
+        <dt>Model</dt><dd className="mono" style={{ fontSize: 12 }}>{a.model || `${S.mode.defaultModel} (default)`}</dd>
+        {a.instructions && <><dt>Instructions</dt><dd>{a.instructions}</dd></>}
+        <dt>Memory</dt><dd>Every approved decision. Other sub-threads&apos; drafts, marked unapproved.</dd>
+        <dt>Usage</dt><dd>{u ? `${u.tokens.toLocaleString("en-US")} tokens · ${u.calls} calls` : "No model calls yet"}</dd>
+      </dl>
+      <div className="card2" style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <div style={{ flex: 1 }}><b style={{ fontSize: 13 }}>{on ? "Joins in" : "On @mention"}</b><div className="mut" style={{ fontSize: 12 }}>{on ? "Speaks up when a decision changes its work." : "Reads along and replies only when asked."}</div></div>
+        <button className={`sw ${on ? "on" : ""}`} aria-label="Toggle replies" onClick={() => ui.api("setReply", { aid, mode: on ? "mention" : "relevant" })} />
+      </div>
+      <div className="mf"><button className="btn ghost" onClick={() => ui.setModal(null)}>Close</button></div>
+    </Overlay>
+  );
+}

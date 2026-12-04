@@ -1,0 +1,45 @@
+"use client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Logo } from "./app/ui";
+
+export default function Landing() {
+  const [name, setName] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const router = useRouter();
+  async function createNew() {
+    if (!name.trim()) return setErr("Name your team first.");
+    setBusy(true);
+    const r = await fetch("/api/servers", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) }).then((x) => x.json()).catch(() => ({ error: "Could not reach Synapsis." }));
+    setBusy(false);
+    if (r.error) return setErr(r.error);
+    router.push(`/s/${r.slug}`);
+  }
+  return (
+    <div className="center">
+      <div className="jc wide">
+        <div className="brand"><span className="logo" style={{ margin: 0 }}><Logo /></span>Synapsis</div>
+        <h1>Fire together.<br />Wire together.</h1>
+        <p>One live room where your team and its AI agents work side by side. Agents propose, people decide, and every approved decision becomes memory the whole team and every agent share.</p>
+        <div className="feat">
+          <div><b>Split the work</b>Each sub-thread gets an owner and an agent.</div>
+          <div><b>Decide in one place</b>Home shows what needs you, one at a time.</div>
+          <div><b>Catch conflicts live</b>Over budget or opposite instructions, flagged at once.</div>
+          <div><b>Merge and export</b>Approved decisions, with who approved them.</div>
+        </div>
+        <div className="cta">
+          <a className="btn lg" href="/try">Try the demo</a>
+          <Link className="lnk" style={{ textAlign: "center" }} href="/s/demo-stage">or open the shared stage demo</Link>
+        </div>
+        <div className="or" style={{ display: "flex", alignItems: "center", gap: 10, color: "var(--dim)", fontSize: 12, margin: "22px 0 10px" }}>or start your own server</div>
+        <div className="rowf">
+          <input className="inp" value={name} onChange={(e) => { setName(e.target.value); setErr(""); }} onKeyDown={(e) => e.key === "Enter" && createNew()} placeholder="Team name" aria-label="Team name" />
+          <button className="btn ghost" disabled={busy} onClick={createNew}>Create</button>
+        </div>
+        <div className="err">{err}</div>
+      </div>
+    </div>
+  );
+}

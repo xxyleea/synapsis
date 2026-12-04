@@ -1,0 +1,223 @@
+"use client";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { createClient } from "@supabase/supabase-js";
+import type { Channel, PublicState } from "@/lib/types";
+import { kmoney, nameOf, pendingItems, where } from "@/lib/decisions";
+import { Chat } from "./app/Chat";
+import { Home } from "./app/Home";
+import { Join } from "./app/Join";
+import { Modals } from "./app/Modals";
+import { RightPanel } from "./app/RightPanel";
+import { Sidebar } from "./app/Sidebar";
+import { TopBar } from "./app/TopBar";
+import { Logo, UICtx, type Modal, type Tab, type ToastKind, type UI } from "./app/ui";
+
+type ToastT = { id: number; text: string; kind: ToastKind };
+
+function burst(x: number, y: number, n: number) {
+  const cols = ["#5ad08a", "#ff7a45", "#ffd36b", "#ececef"];
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement("i");
+    s.className = "spark";
+    const a = Math.random() * Math.PI * 2;
+    const d = 30 + Math.random() * 50;
+    s.style.cssText = `left:${x}px;top:${y}px;background:${cols[i % 4]};--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d}px`;
+    document.body.appendChild(s);
+    window.setTimeout(() => s.remove(), 900);
+  }
+}
+
+function Toast({ t }: { t: ToastT }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (t.kind !== "ok" || !ref.current) return;
+    const r = ref.current.getBoundingClientRect();
+    burst(r.left + 22, r.top + 18, 10);
+  }, [t]);
+  return (
+    <div ref={ref} className={`toast ${t.kind === "ok" ? "" : t.kind}`} role="status">
+      <span className="ic2">{t.kind === "ok" ? "✓" : t.kind === "err" ? "!" : "i"}</span><span>{t.text}</span>
+    </div>
+  );
+}
+
+export default function App({ slug }: { slug: string }) {
+  const [S, setS] = useState<PublicState | null>(null);
+  const [me, setMe] = useState<string | null>(null);
+  const [loadErr, setLoadErr] = useState("");
+  const [view, setView] = useState("home");
+  const [modal, setModal] = useState<Modal>(null);
+  const [toastT, setToastT] = useState<ToastT | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  const [sel, setSelMap] = useState<Record<string, number>>({});
+  const [pick, setPick] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("members");
+  const [showSide, setShowSide] = useState(false);
+  const [showRight, setShowRight] = useState(false);
+  const [popCid, setPopCid] = useState<string | null>(null);
+  const [memBump, setMemBump] = useState(false);
+  const [fresh, setFresh] = useState<Set<string>>(new Set());
+  const meRef = useRef<string | null>(null);
+  const sRef = useRef<PublicState | null>(null);
+  const toastTimer = useRef<number | undefined>(undefined);
+  useEffect(() => { meRef.current = me; }, [me]);
+
+  const toast = useCallback((text: string, kind: ToastKind = "ok") => {
+    setToastT({ id: Date.now(), text, kind });
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToastT(null), kind === "err" ? 4500 : 3400);
+  }, []);
+
+  // ---------------------------------------------------------------- load + live updates
+  const refresh = useCallback(async (): Promise<PublicState | null> => {
+    try {
+      const r = await fetch(`/api/s/${slug}/state${meRef.current ? `?me=${encodeURIComponent(meRef.current)}` : ""}`, { cache: "no-store" });
+      const j = await r.json();
+      if (j.error) { setLoadErr(j.error); return null; }
+      const next = sRef.current && sRef.current.version > j.version ? sRef.current : (j as PublicState);
+      sRef.current = next;
+      setS(next);
+      setLoadErr("");
+      return next;
+    } catch {
+      setLoadErr("Can't reach the Synapsis server. Retrying…");
+      return null;
+    }
+  }, [slug]);
+
+  useEffect(() => {
+    const saved = localStorage.getItem(`synapsis.me.${slug}`);
+    const h = decodeURIComponent(window.location.hash.slice(1));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the browser on mount
+    setMe(saved);
+    meRef.current = saved;
+    if (h) setView(h);
+    refresh();
+  }, [slug, refresh]);
+
+  const storage = S?.mode.storage;
+  useEffect(() => {
+    if (!storage) return;
+    let timer: number | undefined;
+    const soon = () => { window.clearTimeout(timer); timer = window.setTimeout(refresh, 60); };
+    const poll = window.setInterval(refresh, 20000);
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (storage === "supabase" && url && anon) {
+      const sb = createClient(url, anon);
+      const ch = sb.channel(`synapsis:${slug}`).on("broadcast", { event: "changed" }, soon).subscribe();
+      return () => { window.clearInterval(poll); sb.removeChannel(ch); };
+    }
+    const es = new EventSource(`/api/s/${slug}/events`);
+    es.onmessage = soon;
+    return () => { window.clearInterval(poll); es.close(); };
+  }, [storage, slug, refresh]);
+
+  // ---------------------------------------------------------------- notice what changed (re-plans, new decisions)
+  const seen = useRef<{ findings: Set<string>; approved: Set<string> } | null>(null);
+  useEffect(() => {
+    if (!S) return;
+    const ids = Object.keys(S.findings);
+    const approved = Object.values(S.findings).filter((f) => f.status === "approved").map((f) => f.id);
+    if (!seen.current) { seen.current = { findings: new Set(ids), approved: new Set(approved) }; return; }
+    const prev = seen.current;
+    const newF = ids.filter((id) => !prev.findings.has(id)).map((id) => S.findings[id]);
+    const newA = approved.filter((id) => !prev.approved.has(id));
+    seen.current = { findings: new Set(ids), approved: new Set(approved) };
+    for (const f of newF) {
+      const replanned = S.agents[f.author] && Object.values(S.findings).some((o) => o.author === f.author && o.id !== f.id && o.tag === f.tag && /re-planning|over budget/.test(o.reason || ""));
+      if (replanned && f.status === "draft") {
+        const cur = (S.conts[f.channelId] as Channel)?.caps.currency;
+        toast(`${nameOf(S, f.author)} re-planned in ${where(S, f.tid)}${f.amount ? `: ${kmoney(f.amount, cur)}` : ""}`, "info");
+      }
+    }
+    if (newA.length) {
+      setFresh(new Set(newA));
+      const t = window.setTimeout(() => setFresh(new Set()), 1800);
+      return () => window.clearTimeout(t);
+    }
+  }, [S, toast]);
+
+  // ---------------------------------------------------------------- actions
+  const api = useCallback(async (type: string, payload: Record<string, unknown> = {}) => {
+    const r: Record<string, unknown> = await fetch(`/api/s/${slug}/action`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ me: meRef.current, type, ...payload }) })
+      .then((x) => x.json())
+      .catch(() => ({ error: "Could not reach the Synapsis server." }));
+    if (r.error) toast(String(r.error), "err");
+    if (r.openMerge) setModal({ type: "merge", scope: String(r.openMerge) });
+    if (r.openExport) setModal({ type: "export" });
+    await refresh();
+    return r;
+  }, [slug, toast, refresh]);
+
+  const decide = useCallback<UI["decide"]>(async (type, payload, opts = {}) => {
+    const r = await api(type, payload);
+    if (r.error) return false;
+    if (opts.cid) { setPopCid(opts.cid); window.setTimeout(() => setPopCid(null), 260); }
+    if (opts.win) {
+      const n = Object.values(sRef.current?.findings || {}).filter((f) => f.status === "approved").length;
+      toast(opts.msg || `Saved to team memory · ${n} decision${n === 1 ? "" : "s"}`);
+      setMemBump(true);
+      window.setTimeout(() => setMemBump(false), 600);
+    } else if (opts.msg) toast(opts.msg, "info");
+    return true;
+  }, [api, toast]);
+
+  const go = useCallback((v: string) => {
+    setView(v);
+    setPick(null);
+    setShowSide(false);
+    window.history.replaceState(null, "", v === "home" ? window.location.pathname + window.location.search : `#${encodeURIComponent(v)}`);
+  }, []);
+
+  const gotoMsg = useCallback((cid: string, mid: string) => {
+    setModal(null);
+    go(cid);
+    setFlash(mid);
+    window.setTimeout(() => document.querySelector(`[data-mid="${mid}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 90);
+    window.setTimeout(() => setFlash(null), 1900);
+  }, [go]);
+
+  async function joinAs(name: string) {
+    const r = await fetch(`/api/s/${slug}/join`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) }).then((x) => x.json()).catch(() => ({ error: "Could not reach Synapsis." }));
+    if (r.error) return toast(r.error, "err");
+    localStorage.setItem(`synapsis.me.${slug}`, r.id);
+    meRef.current = r.id;
+    setMe(r.id);
+    refresh();
+  }
+
+  const items = useMemo(() => (S ? pendingItems(S) : []), [S]);
+  const setSel = useCallback((id: string, i: number) => setSelMap((m) => ({ ...m, [id]: i })), []);
+
+  if (!S) return <div className="center"><div className="jc"><div className="brand"><span className="logo" style={{ margin: 0 }}><Logo /></span>Synapsis</div><p style={{ marginTop: 14 }}>{loadErr || "Loading…"}</p></div></div>;
+  if (!me || !S.people[me]) return <Join S={S} onJoin={joinAs} toast={toastT} />;
+
+  const v = view === "home" || S.conts[view] ? view : "home";
+  const ui: UI = {
+    S, me, items, view: v, go, gotoMsg, api, decide, setModal, toast, burst, flash, sel, setSel, pick, setPick, tab, setTab,
+    freshDecisions: fresh, popCid, memBump,
+  };
+
+  return (
+    <UICtx.Provider value={ui}>
+      <div className={`app ${showSide ? "showside" : ""} ${showRight ? "showright" : ""}`}>
+        <nav className="rail">
+          <div className="logo" title="Synapsis"><Logo /></div>
+          <a className="srv on" title={S.name} href={`/s/${S.slug}`}>{S.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase()}</a>
+          <Link className="srv" title="New server" href="/">+</Link>
+        </nav>
+        <Sidebar />
+        <main>
+          <TopBar onSide={() => setShowSide((x) => !x)} onPanel={() => setShowRight((x) => !x)} />
+          {v === "home" ? <Home /> : <Chat key={v} cid={v} />}
+        </main>
+        <RightPanel onClose={() => setShowRight(false)} />
+        <div className="scrim" onClick={() => { setShowSide(false); setShowRight(false); }} />
+      </div>
+      <Modals modal={modal} />
+      {toastT && <Toast key={toastT.id} t={toastT} />}
+    </UICtx.Provider>
+  );
+}

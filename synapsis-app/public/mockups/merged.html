@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Synapsis · mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0b0b0d;--p1:#111114;--p2:#16161a;--card:#1b1b20;--hi:#22222a;--line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.12);--tx:#ececef;--mut:#8b8b95;--dim:#5d5d66;--acc:#ff7a45;--accS:rgba(255,122,69,.12);--accL:rgba(255,122,69,.45);--ok:#5ad08a;--okS:rgba(90,208,138,.12);--bad:#ff5d6c;--badS:rgba(255,93,108,.12)}
+html,body{height:100%;background:var(--bg);color:var(--tx);font:14px/1.45 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input,textarea{font:inherit;color:inherit}
+.mono{font-family:"JetBrains Mono",monospace}.mut{color:var(--mut)}.dim{color:var(--dim)}
+.app{display:grid;grid-template-columns:64px 236px 1fr 320px;height:100vh}
+
+.av{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;flex:none;position:relative}
+.av.lg{width:36px;height:36px;font-size:13px}.av.sm{width:20px;height:20px;font-size:9px}
+.av.lia{background:#3b2a31;color:#ffb3c1}.av.utku{background:#1f3037;color:#9fd8ea}.av.mina{background:#2a2a33;color:#bbb}
+.av.ai{background:#24242b;color:var(--tx);border:1px solid var(--line2);border-radius:9px}
+.av .dot{position:absolute;right:-2px;bottom:-2px;width:10px;height:10px;border-radius:50%;background:var(--ok);border:2px solid var(--p1)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:10px;padding:10px 16px;font-weight:600;background:var(--acc);color:#1a0d06;white-space:nowrap;transition:transform .08s,filter .15s}
+.btn:hover{filter:brightness(1.08)}.btn:active{transform:scale(.97)}
+.btn.lg{padding:13px 22px;font-size:15px;border-radius:12px}
+.btn.sm{padding:7px 13px;font-size:13px;border-radius:9px}
+.btn.ghost{background:transparent;color:var(--tx);border:1px solid var(--line2)}
+.btn.ghost:hover{background:var(--hi)}
+.lnk{color:var(--mut);font-size:13px;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line2)}
+.lnk:hover{color:var(--tx)}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:2px 9px;border-radius:999px;background:var(--hi);color:var(--mut);white-space:nowrap}
+.chip.acc{background:var(--accS);color:var(--acc)}.chip.ok{background:var(--okS);color:var(--ok)}.chip.bad{background:var(--badS);color:var(--bad)}
+button.chip:hover{color:var(--tx)}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--dim)}
+.kbd{font:600 11px "JetBrains Mono";color:var(--mut);border:1px solid var(--line2);border-bottom-width:2px;border-radius:5px;padding:1px 6px}
+.men{color:var(--acc);background:var(--accS);border-radius:4px;padding:0 3px}
+.typing{display:inline-flex;gap:3px;vertical-align:middle}
+.typing i{width:4px;height:4px;border-radius:50%;background:var(--mut);animation:tp 1.2s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes tp{0%,60%,100%{opacity:.25}30%{opacity:1}}
+
+/* rail + side */
+.rail{background:var(--bg);display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 0;border-right:1px solid var(--line)}
+.logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#ff9a55,#ff5e3a);display:grid;place-items:center;margin-bottom:4px}
+.srv{width:42px;height:42px;border-radius:14px;background:var(--hi);display:grid;place-items:center;font-weight:700;font-size:13px;color:var(--mut)}
+.srv.on{background:var(--tx);color:var(--bg)}
+.side{background:var(--p1);border-right:1px solid var(--line);padding:16px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.side .t{font-weight:700;padding:0 8px 12px;display:flex;flex-direction:column}
+.side .t small{font-weight:500;color:var(--mut);font-size:12px}
+.it{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;color:var(--mut);font-weight:500;width:100%;text-align:left}
+.it:hover{background:rgba(255,255,255,.035);color:var(--tx)}
+.it.on{background:var(--hi);color:var(--tx)}
+.it.unread{color:var(--tx);font-weight:600}
+.it .r{margin-left:auto;font-size:11px;color:var(--dim)}
+.it.sub{padding-left:24px;font-size:13px}
+.it .h{width:14px;text-align:center;color:var(--dim)}
+.badge{margin-left:auto;font-size:11px;font-weight:700;background:var(--acc);color:#1a0d06;border-radius:999px;padding:0 7px;min-width:20px;text-align:center;transition:transform .25s}
+.badge.later{background:var(--hi);color:var(--mut)}
+.badge.pop{transform:scale(1.35)}
+.sec{padding:16px 8px 6px}
+.me{margin-top:auto;display:flex;align-items:center;gap:10px;padding:12px 6px 0;border-top:1px solid var(--line)}
+
+/* main */
+main{display:flex;flex-direction:column;background:var(--p2);min-width:0}
+.top{height:56px;display:flex;align-items:center;gap:12px;padding:0 24px;border-bottom:1px solid var(--line);flex:none}
+.top .n{font-weight:700;font-size:16px}
+.top .d{color:var(--mut);font-size:13px;padding-left:12px;border-left:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.feed{flex:1;overflow-y:auto;padding:20px 28px 8px;display:flex;flex-direction:column;gap:14px}
+.feed::before{content:"";flex:1}
+.m{display:flex;gap:12px}.m .b{flex:1;min-width:0}
+.m .hd{display:flex;gap:8px;align-items:baseline}.m .hd b{font-weight:600}.m .hd .tm{font-size:11px;color:var(--dim)}
+.m .hd .ai{font-size:9px;font-weight:700;color:var(--mut);border:1px solid var(--line2);border-radius:4px;padding:0 4px;align-self:center}
+.m p{color:#d6d6dc}
+.ev{display:flex;align-items:center;gap:10px;color:var(--mut);font-size:13px}
+.ev .l{flex:1;height:1px;background:var(--line)}
+.jumps{display:flex;gap:8px;margin-top:8px}
+.comp{margin:4px 20px 18px;border:1px solid var(--line2);border-radius:12px;display:flex;align-items:center;gap:10px;padding:0 8px 0 14px;flex:none;background:var(--p1)}
+.comp:focus-within{border-color:var(--accL)}
+.comp input{flex:1;background:none;border:0;outline:0;padding:13px 0}
+.comp input::placeholder{color:var(--dim)}
+.hint{font-size:11px;color:var(--dim);display:flex;gap:6px;align-items:center}
+
+/* inline decision cards (in chat) */
+.ic{margin-top:8px;border:1px solid var(--line2);border-radius:14px;padding:14px;background:var(--card);max-width:640px}
+.ic.need{border-color:var(--accL);box-shadow:0 0 0 3px var(--accS)}
+.ic.conf.need{border-color:rgba(255,93,108,.5);box-shadow:0 0 0 3px var(--badS)}
+.ic .row{display:flex;gap:12px;align-items:center}
+.ic .t{font-weight:500}.ic .s{font-size:12px;color:var(--mut);margin-top:2px}
+.ic .a{font:600 14px "JetBrains Mono";white-space:nowrap;margin-left:auto}
+.ic .acts{display:flex;align-items:center;gap:14px;margin-top:12px}
+.ic.done{opacity:.6}.ic.rej .t{text-decoration:line-through;color:var(--dim)}
+.ic .head{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mut);margin-bottom:10px}
+.mini{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mini .tile{padding:10px 12px;border-radius:10px}
+.mini .tile .t{margin:4px 0 4px;font-size:13px}
+.mini .tile .a{font-size:15px}
+.mini .tile .r{top:10px;right:10px;width:16px;height:16px}
+.mini .tile.sel .r{border-width:4px}
+.res{display:flex;gap:10px;align-items:center}
+.res .o{flex:1;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px}
+.res .o b{font:600 13px "JetBrains Mono";display:block;margin-top:2px}
+.res .o.kept{border-color:rgba(90,208,138,.5)}.res .o.lost{opacity:.45}
+.res .x{color:var(--dim);font-weight:800;font-size:11px}
+.ed{width:100%;background:var(--p1);border:1px solid var(--accL);border-radius:8px;padding:8px 10px;resize:none;outline:0;height:56px}
+
+/* tiles (shared) */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0 14px}
+.tile{border:1.5px solid var(--line2);border-radius:14px;padding:16px;position:relative;text-align:left;transition:border-color .15s,background .15s}
+.tile:hover{border-color:rgba(255,255,255,.25)}
+.tile.sel{border-color:var(--acc);background:var(--accS)}
+.tile .r{position:absolute;top:14px;right:14px;width:18px;height:18px;border-radius:50%;border:2px solid var(--line2);transition:border .15s}
+.tile.sel .r{border:5px solid var(--acc)}
+.tile .w{font-size:12px;color:var(--mut);display:flex;gap:6px;align-items:center}
+.tile .t{font-weight:600;margin:8px 0 10px;padding-right:22px}
+.tile .a{font:600 20px "JetBrains Mono"}
+.tile .o{font-size:12px;color:var(--mut);margin-top:6px}
+.bar{height:10px;border-radius:5px;background:var(--hi);display:flex;overflow:hidden}
+.bar.thin{height:6px;margin-top:10px}
+.bar i{height:100%;transition:width .35s}
+.bar .g{background:var(--ok)}.bar .p{background:var(--acc)}.bar .q{background:repeating-linear-gradient(45deg,var(--acc) 0 5px,transparent 5px 9px)}
+.bl{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:6px}
+
+/* home dashboard */
+.home{flex:1;overflow-y:auto;padding:30px 44px 30px}
+.home .hd{display:flex;align-items:flex-end;gap:16px}
+.home h1{font-size:25px;font-weight:700;letter-spacing:-.02em}
+.home .sub{color:var(--mut);margin-top:3px}
+.live{margin-left:auto;display:flex;flex-direction:column;gap:4px;align-items:flex-end;font-size:12px;color:var(--mut)}
+.focus{margin-top:22px;background:var(--p1);border:1px solid var(--line2);border-radius:18px;padding:24px;box-shadow:0 30px 80px rgba(0,0,0,.35);animation:in .3s cubic-bezier(.2,.8,.2,1)}
+@keyframes in{from{transform:translateY(10px);opacity:0}}
+.focus.out{animation:out .22s ease forwards}
+@keyframes out{to{transform:translateX(-30px);opacity:0}}
+.focus .ft{display:flex;align-items:center;gap:10px;color:var(--mut);font-size:13px}
+.focus .ft .x{margin-left:auto}
+.focus h2{font-size:21px;font-weight:700;letter-spacing:-.01em;margin:12px 0 4px}
+.focus .sub2{color:var(--mut)}
+.quote{display:flex;align-items:center;gap:10px;margin-top:16px;padding:10px 12px;border-radius:10px;background:var(--p2);border:1px solid var(--line);font-size:13px;color:var(--mut)}
+.quote .lnk{margin-left:auto}
+.big1{margin:18px 0 6px;padding:16px;border:1px solid var(--line2);border-radius:14px;background:var(--card);display:flex;gap:14px;align-items:center}
+.big1 .a{margin-left:auto;font:600 18px "JetBrains Mono"}
+.sg{font-size:13px;color:var(--mut);margin-top:8px}.sg b{color:var(--ok)}
+.fa{display:flex;align-items:center;gap:18px;margin-top:20px}
+.keys{display:flex;gap:12px;margin-left:auto;font-size:12px;color:var(--mut);align-items:center}
+.queue{margin-top:24px}
+.queue .lbl{margin-bottom:8px;display:block}
+.q{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);margin-bottom:8px;background:var(--p1);width:100%;text-align:left}
+.q:hover{border-color:var(--line2);background:var(--card)}
+.q .t{font-weight:500}.q .s{font-size:12px;color:var(--mut)}
+.q .r{margin-left:auto;color:var(--dim);font-size:12px}
+.done-v{text-align:center;padding:40px 10px 10px;animation:in .3s}
+.done-v .ring{width:84px;height:84px;margin:0 auto 18px;border-radius:50%;display:grid;place-items:center;background:var(--okS);color:var(--ok);font-size:38px;font-weight:800;animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{from{transform:scale(.4);opacity:0}}
+.done-v h2{font-size:22px;margin-bottom:6px}
+.done-v .stats{display:flex;justify-content:center;gap:34px;margin:22px 0 26px}
+.done-v .stats b{display:block;font:700 22px "JetBrains Mono"}
+.done-v .stats span{font-size:12px;color:var(--mut)}
+
+/* right panel */
+.rp{background:var(--p1);border-left:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
+.tabs{display:flex;gap:4px;padding:10px 12px 0;border-bottom:1px solid var(--line);height:56px;align-items:flex-end}
+.tab{padding:8px 10px 11px;font-size:13px;font-weight:600;color:var(--mut);display:flex;gap:6px;align-items:center}
+.tab:hover{color:var(--tx)}
+.tab .c{font-size:11px;color:var(--dim);background:var(--hi);border-radius:999px;padding:0 6px;transition:all .3s}
+.tab.on{color:var(--tx);box-shadow:inset 0 -2px 0 var(--acc)}.tab.on .c{color:var(--acc);background:var(--accS)}
+.tab .c.bump{transform:scale(1.35);background:var(--ok);color:#06140b}
+.rb{flex:1;padding:12px 14px;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
+.gl{padding:10px 4px 6px}
+.mr{display:flex;align-items:center;gap:10px;padding:8px 6px;border-radius:10px}
+.mr:hover{background:rgba(255,255,255,.03)}
+.mr .n{font-weight:600;font-size:13px;display:flex;align-items:center;gap:6px}
+.mr .s{font-size:12px;color:var(--mut)}
+.mr.off{opacity:.45}
+.tag{font-size:9px;font-weight:700;color:var(--mut);border:1px solid var(--line2);border-radius:4px;padding:0 4px}
+.tg{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:11px;color:var(--mut);white-space:nowrap}
+.sw{width:30px;height:18px;border-radius:9px;background:var(--hi);position:relative;border:1px solid var(--line2);transition:background .2s;flex:none}
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:var(--mut);transition:left .2s}
+.sw.on{background:var(--acc);border-color:var(--acc)}.sw.on::after{left:14px;background:#1a0d06}
+.note{font-size:12px;color:var(--dim);padding:8px 6px}
+.rf{padding:14px;border-top:1px solid var(--line)}
+.rf .btn{width:100%}
+.rf .h{font-size:12px;color:var(--mut);text-align:center;margin-top:8px}
+.bud{display:flex;align-items:center;gap:14px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--card);margin-bottom:6px}
+.bud .big{font:700 19px "JetBrains Mono"}.bud .s{font-size:12px;color:var(--mut)}
+.bud circle.v{transition:stroke-dasharray .6s ease}
+.dec{display:flex;gap:10px;padding:10px 4px;border-bottom:1px solid var(--line)}
+.dec.new{animation:glow 1.6s ease}
+@keyframes glow{0%{background:rgba(90,208,138,.18)}100%{background:transparent}}
+.dec .ck{width:20px;height:20px;border-radius:6px;background:var(--okS);color:var(--ok);display:grid;place-items:center;font-size:12px;font-weight:800;flex:none}
+.dec .t{font-size:13px;font-weight:500}.dec .s{font-size:12px;color:var(--mut)}
+.dec.old .t{text-decoration:line-through;color:var(--dim)}.dec.old .ck{background:var(--hi);color:var(--dim)}
+.hi2{display:flex;gap:12px;padding:0 4px}
+.hi2 .rl{display:flex;flex-direction:column;align-items:center}
+.hi2 .pt{width:10px;height:10px;border-radius:50%;background:var(--ok);margin-top:5px;flex:none}
+.hi2 .pt.r{background:var(--bad)}.hi2 .pt.g{background:var(--mut)}.hi2 .pt.n{background:var(--acc)}
+.hi2 .hl{flex:1;width:2px;background:var(--line2);margin:4px 0}
+.hi2 .bx{padding:0 8px 14px;flex:1;border-radius:10px}
+.hi2:hover .bx{background:var(--hi)}
+.hi2 .t{font-size:13px;padding-top:2px}.hi2 .s{font-size:12px;color:var(--mut)}
+.hi2 .back{display:none;margin-top:6px;font-size:12px;font-weight:600;color:var(--acc)}
+.hi2:hover .back{display:inline-block}
+
+/* merge / export modal */
+.ov{position:fixed;inset:0;background:rgba(6,6,8,.72);backdrop-filter:blur(6px);display:grid;place-items:center;z-index:20;animation:fade .2s}
+@keyframes fade{from{opacity:0}}
+.mx{width:min(680px,92vw);max-height:86vh;overflow:auto;background:var(--p2);border:1px solid var(--line2);border-radius:20px;padding:26px;animation:in .28s cubic-bezier(.2,.8,.2,1)}
+.mx h2{font-size:20px;margin-bottom:4px}
+.mx h5{margin:18px 0 6px}
+.mrow{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}
+.mrow .s{font-size:12px;color:var(--mut)}
+pre.md{background:var(--p1);border:1px solid var(--line);border-radius:12px;padding:14px;font:12.5px/1.6 "JetBrains Mono";white-space:pre-wrap;color:#d6d6dc;margin-top:14px}
+.mf{display:flex;align-items:center;gap:16px;margin-top:20px;justify-content:flex-end}
+
+/* toast + sparks */
+.toast{position:fixed;left:calc(300px + (100vw - 620px)/2);bottom:92px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:9px 16px 9px 9px;border-radius:999px;background:var(--card);border:1px solid rgba(90,208,138,.35);box-shadow:0 14px 40px rgba(0,0,0,.5);font-size:13px;z-index:40;animation:tin .35s cubic-bezier(.2,1.4,.4,1)}
+.toast .ic2{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--ok);color:#06140b;font-weight:800}
+.toast.info{border-color:var(--line2)}.toast.info .ic2{background:var(--hi);color:var(--tx)}
+@keyframes tin{from{transform:translate(-50%,14px);opacity:0}}
+.spark{position:fixed;width:6px;height:6px;border-radius:50%;z-index:41;pointer-events:none;animation:sp .8s ease-out forwards}
+@keyframes sp{to{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}}
+.guide{position:fixed;right:336px;top:19px;z-index:5;font-size:11px;color:var(--dim)}
+.guide button{color:var(--mut);text-decoration:underline;text-underline-offset:2px}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="rail">
+    <div class="logo"><svg width="18" height="18" viewBox="0 0 20 20"><circle cx="5" cy="6" r="2.4" fill="#fff"/><circle cx="15" cy="6" r="2.4" fill="#fff"/><circle cx="10" cy="15" r="2.4" fill="#fff"/><path d="M5 6L15 6L10 15Z" stroke="#fff" stroke-width="1.5" fill="none"/></svg></div>
+    <div class="srv on" title="Campus App Team">CA</div>
+    <div class="srv" title="Another server">HK</div>
+    <div class="srv" title="New server">+</div>
+  </nav>
+  <aside class="side" id="side"></aside>
+  <main id="main"></main>
+  <aside class="rp" id="rp"></aside>
+</div>
+<div id="layer"></div>
+<div id="toasts"></div>
+<div class="guide">Mockup · scripted data · <button onclick="resetAll()">Reset</button></div>
+
+<script>
+/* ============================== data */
+const PEOPLE = { lia:{name:"Lia",cls:"lia",role:"Owner of #launch",on:true}, utku:{name:"Utku",cls:"utku",role:"Owns ↳ pricing",on:true}, mina:{name:"Mina",cls:"mina",role:"Offline · gets a catch-up on return",on:false} };
+const CH = {
+  launch:{name:"launch",type:"channel",desc:"Launch our campus app at 3 universities · budget HK$50k · owner Lia"},
+  growth:{name:"growth",type:"thread",owner:"Lia",agent:"Growth Agent",desc:"Get the first 1,000 sign-ups · owner Lia · Growth Agent"},
+  pricing:{name:"pricing",type:"thread",owner:"Utku",agent:"Pricing Agent",desc:"Pricing for launch month · owner Utku · Pricing Agent"},
+  pitch:{name:"pitch-deck",type:"channel",desc:"5-minute pitch for demo day"},
+};
+const CAP = 50000;
+let S, F, Q, M, O, H, MSG, AG, clock;
+
+function init(){
+  clock = 17*60+14;
+  S = {view:"home", tab:"members", sel:{}, edit:null, modal:null, typing:{}, merged:false, session:0, pick:null};
+  F = {
+    g1:{tid:"growth",agent:"Growth Agent",text:"Campus ambassadors at HKU, CUHK and HKUST",amount:35000,status:"draft"},
+    g2:{tid:"growth",agent:"Growth Agent",text:"Week-2 launch event with student societies",amount:0,status:"draft",suggest:"no clash with approved decisions, no cost"},
+    p1:{tid:"pricing",agent:"Pricing Agent",text:"50% off the first month for every new user",amount:25000,status:"draft"},
+  };
+  Q = [
+    {id:"c1",type:"conflict",cid:"launch",state:"open",options:[
+      {fid:"g1",name:"growth",owner:"Lia",other:"Pricing",replan:{fid:"p2",tid:"pricing",agent:"Pricing Agent",text:"Student pricing pilot: 20% off in month one",amount:15000,msg:"Lia kept growth at HK$35k, so I have HK$15k. Revised plan:",suggest:"fits the budget exactly"}},
+      {fid:"p1",name:"pricing",owner:"Utku",other:"Growth",replan:{fid:"g3",tid:"growth",agent:"Growth Agent",text:"Ambassadors at HKU only, expand after 500 sign-ups",amount:25000,msg:"Pricing kept HK$25k, so I have HK$25k. Revised plan:",suggest:"fits the budget exactly"}}],
+      quote:{who:"utku",text:"I'd rather keep some discount, even if smaller.",cid:"pricing"}},
+    {id:"g2",type:"finding",fid:"g2",cid:"growth",state:"open"},
+    {id:"k1",type:"clash",cid:"pricing",state:"open",agent:"Pricing Agent",topic:"Who gets the discount",options:[{v:"Verified students only",by:"utku"},{v:"Everyone",by:"lia"}]},
+  ];
+  M = [
+    {text:"Target first-year students in week 1",src:"#launch",by:"Utku",at:"16:58"},
+    {text:"Launch at HKU first, then CUHK and HKUST",src:"↳ growth",by:"Lia",at:"17:05"},
+  ];
+  O = [{text:"Launch at all 3 campuses at once",note:'replaced by "HKU first" · 17:05'}];
+  AG = [
+    {id:"coord",name:"Coordinator",ini:"✦",where:"Splits work · whole server",on:false},
+    {id:"growth",name:"Growth Agent",ini:"G",where:"↳ growth",on:true},
+    {id:"pricing",name:"Pricing Agent",ini:"P",where:"↳ pricing",on:false},
+    {id:"pitch",name:"Pitch Agent",ini:"Pi",where:"Lia's agent · her OpenRouter key",on:false},
+  ];
+  MSG = [
+    {cid:"launch",kind:"person",who:"lia",at:"17:11",text:"@Coordinator split this into growth and pricing"},
+    {cid:"launch",kind:"agent",who:"Coordinator",ini:"✦",at:"17:11",text:"Done. Two sub-threads, each with an agent and an owner.",jumps:["growth","pricing"]},
+    {cid:"launch",kind:"agent",who:"Coordinator",ini:"✦",at:"17:12",text:"Heads up: growth and pricing together come to HK$60k. The budget is HK$50k. You own #launch, so it's your call.",card:{t:"item",id:"c1"}},
+    {cid:"growth",kind:"ev",text:"Lia created this sub-thread · Growth Agent works here"},
+    {cid:"growth",kind:"agent",who:"Growth Agent",ini:"G",at:"17:12",text:"First pass on growth. Ambassadors are the fastest way to first sign-ups.",card:{t:"finding",ids:["g1","g2"]}},
+    {cid:"pricing",kind:"ev",text:"Lia created this sub-thread for Utku · Pricing Agent works here"},
+    {cid:"pricing",kind:"person",who:"lia",at:"17:09",text:"The launch discount should be for everyone."},
+    {cid:"pricing",kind:"person",who:"utku",at:"17:10",text:"@Pricing what gets students to try it?"},
+    {cid:"pricing",kind:"agent",who:"Pricing Agent",ini:"P",at:"17:12",text:"A 50% first-month discount drives trial.",card:{t:"finding",ids:["p1"]}},
+    {cid:"pricing",kind:"person",who:"utku",at:"17:13",text:"@Pricing make it students only. I'd rather keep some discount, even if smaller."},
+    {cid:"pricing",kind:"agent",who:"Pricing Agent",ini:"P",at:"17:13",text:"I got two different instructions, so I paused until the owner decides.",card:{t:"item",id:"k1"}},
+  ];
+  H = [
+    {at:"17:11",text:"Lia split #launch into growth and pricing",k:"g",snap:snap()},
+    {at:"17:05",text:'Lia approved "HKU first"',sub:'replaced "all 3 at once"',k:"ok"},
+    {at:"17:02",text:'Utku rejected "Free premium for a year"',k:"r"},
+    {at:"16:58",text:'Utku approved "First-years in week 1"',k:"ok"},
+    {at:"16:51",text:"Lia set the goal and budget",sub:"HK$50k",k:"g"},
+  ];
+}
+function snap(){return JSON.stringify({F,Q,M,O})}
+function stamp(){return `${String(Math.floor(clock/60)).padStart(2,"0")}:${String(clock%60).padStart(2,"0")}`}
+function now(){clock++;return stamp()}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const money=n=>"HK$"+Math.round(n).toLocaleString("en-US");
+const k=n=>"HK$"+(n/1000)+"k";
+const fmt=t=>esc(t).replace(/@(Coordinator|Growth|Pricing|Pitch|Lia|Utku|checkconflict)\b/g,'<span class="men">@$1</span>');
+const approvedTotal=()=>Object.values(F).filter(f=>f.status==="approved").reduce((a,f)=>a+(f.amount||0),0);
+const pending=()=>Q.filter(q=>q.state!=="done");
+const openItems=()=>Q.filter(q=>q.state==="open");
+const where=cid=>CH[cid].type==="thread"?"↳ "+CH[cid].name:"#"+CH[cid].name;
+const sel=q=>S.sel[q.id]||0;
+function title(q){
+  if(q.type==="conflict") return "Growth and pricing don't fit in the budget together";
+  if(q.type==="finding") return F[q.fid]?.text||"Withdrawn";
+  return `${q.agent} got two different instructions`;
+}
+function kindChip(q){return q.type==="conflict"?'<span class="chip bad">Budget conflict</span>':q.type==="clash"?'<span class="chip bad">Instruction clash</span>':'<span class="chip acc">Proposal</span>'}
+function mainLabel(q){
+  if(q.type==="conflict") return `Keep ${q.options[sel(q)].name}`;
+  if(q.type==="clash") return `Use "${q.options[sel(q)].v}"`;
+  return S.edit===q.id?"Save & approve":"Approve";
+}
+// the one item this chat should highlight: oldest pending item posted in it
+function chatPrimary(cid){return pending().find(q=>q.cid===cid)?.id}
+
+/* ============================== render */
+function render(){renderSide();renderMain();renderPanel();renderLayer()}
+
+function renderSide(){
+  const badge=cid=>{
+    const p=pending().filter(q=>q.cid===cid); if(!p.length) return "";
+    const open=p.filter(q=>q.state==="open").length;
+    return `<span class="badge ${open?"":"later"}" id="b-${cid}" title="${open?open+" decision(s) need you":"saved for later"}">${open||p.length}</span>`;
+  };
+  const row=(cid,sub)=>{
+    const b=badge(cid);
+    const right=b|| (S.typing[cid]?'<span class="typing" style="margin-left:auto"><i></i><i></i><i></i></span>':CH[cid].owner?`<span class="r">${CH[cid].owner}</span>`:"");
+    return `<button class="it ${sub?"sub":""} ${S.view===cid?"on":""} ${b?"unread":""}" onclick="go('${cid}')">${sub?"":'<span class="h">#</span>'}${sub?"↳ ":""}${CH[cid].name}${right}</button>`;
+  };
+  $("side").innerHTML=`
+    <div class="t">Campus App Team<small>3 people · 4 agents</small></div>
+    <button class="it ${S.view==="home"?"on":""}" onclick="go('home')"><span class="h">⌂</span>Home</button>
+    <div class="sec lbl">Channels</div>
+    ${row("launch")}${row("growth",1)}${row("pricing",1)}${row("pitch")}
+    <div class="me"><div class="av lia">L<span class="dot"></span></div><div><div style="font-weight:600;font-size:13px">Lia</div><div class="mut" style="font-size:12px">Owner of #launch</div></div></div>`;
+}
+
+function renderMain(){
+  if(S.view==="home") return renderHome();
+  const c=CH[S.view];
+  $("main").innerHTML=`<div class="top"><span class="n">${c.type==="thread"?'<span class="dim">↳</span> ':'<span class="dim">#</span> '}${c.name}</span><span class="d">${c.desc}</span></div>
+    <div class="feed" id="feed"></div>
+    <div class="comp"><input id="inp" autocomplete="off" placeholder="${c.type==="thread"?`Message ↳ ${c.name}, or @${c.agent.split(" ")[0]} to steer it`:`Message #${c.name}, or @Coordinator`}"><span class="hint"><span class="kbd">@</span>steer <span class="kbd">/</span>commands</span></div>`;
+  $("inp").addEventListener("keydown",onSend);
+  renderFeed();
+}
+
+/* ---------- chat */
+function avatar(m){
+  if(m.kind==="person"){const p=PEOPLE[m.who];return `<div class="av lg ${p.cls}">${p.name[0]}</div>`}
+  return `<div class="av lg ai">${m.ini}</div>`;
+}
+function renderFeed(){
+  const cid=S.view, prim=chatPrimary(cid);
+  const html=MSG.filter(m=>m.cid===cid).map(m=>{
+    if(m.kind==="ev") return `<div class="ev"><span class="l"></span>${fmt(m.text)}<span class="l"></span></div>`;
+    let card="";
+    if(m.card?.t==="finding") card=m.card.ids.map(id=>findingInline(id,prim)).join("");
+    if(m.card?.t==="item") card=itemInline(Q.find(q=>q.id===m.card.id),prim);
+    if(m.jumps) card=`<div class="jumps">${m.jumps.map(j=>`<button class="chip" onclick="go('${j}')">↳ ${j} · ${CH[j].owner}</button>`).join("")}</div>`;
+    const name=m.kind==="person"?PEOPLE[m.who].name:m.who;
+    return `<div class="m">${avatar(m)}<div class="b"><div class="hd"><b>${name}</b>${m.kind==="agent"?'<span class="ai">AI</span>':""}<span class="tm">${m.at}</span></div><p>${fmt(m.text)}</p>${card}</div></div>`;
+  }).join("");
+  const ty=S.typing[cid]?`<div class="ev" style="justify-content:flex-start;padding-left:48px">${S.typing[cid]} is typing <span class="typing"><i></i><i></i><i></i></span></div>`:"";
+  const empty=cid==="pitch"?`<div class="ev"><span class="l"></span>No messages yet · try @Pitch draft the opening<span class="l"></span></div>`:"";
+  const f=$("feed"); f.innerHTML=html+ty+empty; f.scrollTop=f.scrollHeight;
+}
+function findingInline(fid,prim){
+  const f=F[fid]; if(!f) return `<div class="ic done"><div class="t dim">Withdrawn after returning to an earlier point</div></div>`;
+  const q=Q.find(x=>x.fid===fid);
+  const conf=Q.find(x=>x.type==="conflict"&&x.state!=="done"&&x.options.some(o=>o.fid===fid));
+  const head=`<div class="row"><div style="flex:1;min-width:0">${S.edit===q?.id?`<textarea class="ed" id="ed-${q.id}">${esc(f.text)}</textarea>`:`<div class="t">${esc(f.text)}</div>`}<div class="s">Proposal · ${f.agent}${q?.state==="skipped"?" · saved for later":""}</div></div>${f.amount?`<span class="a">${money(f.amount)}</span>`:""}</div>`;
+  if(f.status==="approved") return `<div class="ic"><div class="row"><div style="flex:1"><div class="t">${esc(f.text)}</div><div class="s">${f.agent}</div></div>${f.amount?`<span class="a">${money(f.amount)}</span>`:""}<span class="chip ok">✓ In team memory</span></div></div>`;
+  if(f.status==="rejected") return `<div class="ic done rej"><div class="row"><div style="flex:1"><div class="t">${esc(f.text)}</div><div class="s">${esc(f.reason||"Rejected")}</div></div>${f.amount?`<span class="a">${money(f.amount)}</span>`:""}</div></div>`;
+  if(conf) return `<div class="ic">${head}<div class="acts"><span class="chip bad">Over budget with ${conf.options.find(o=>o.fid!==fid).name}</span><button class="lnk" onclick="go('${conf.cid}')">Decided in #${conf.cid}</button></div></div>`;
+  if(!q) return `<div class="ic">${head}</div>`;
+  const isP=prim===q.id;
+  return `<div class="ic ${isP?"need":""}">${head}${f.suggest?`<div class="s" style="margin-top:6px">AI suggests <b style="color:var(--ok)">keep</b>: ${esc(f.suggest)}</div>`:""}
+    <div class="acts"><button class="btn sm ${isP?"":"ghost"}" onclick="act('${q.id}')">${mainLabel(q)}</button>${S.edit===q.id?"":`<button class="lnk" onclick="S.edit='${q.id}';render()">Edit</button>`}<button class="lnk" onclick="rejectItem('${q.id}')">Reject</button>${q.state==="skipped"?"":`<button class="lnk" onclick="later('${q.id}')">Later</button>`}</div></div>`;
+}
+function itemInline(q,prim){
+  if(!q) return "";
+  if(q.state==="done"){
+    const o=q.options.map((op,i)=>{
+      const label=q.type==="conflict"?`↳ ${op.name}<b>${k(F[op.fid]?.amount||0)}</b>`:`${esc(op.v)}<span class="dim" style="display:block;font-size:12px">asked by ${PEOPLE[op.by].name}</span>`;
+      return `<div class="o ${q.choice===i?"kept":"lost"}">${label}</div>`}).join('<span class="x">VS</span>');
+    return `<div class="ic"><div class="res">${o}<span class="chip ok">✓ ${q.type==="conflict"?"Kept "+q.options[q.choice].name:esc(q.options[q.choice].v)}</span></div></div>`;
+  }
+  const isP=prim===q.id, s=sel(q);
+  const tiles=q.options.map((op,i)=>{
+    if(q.type==="conflict"){const f=F[op.fid];return `<button class="tile ${s===i?"sel":""}" onclick="pick('${q.id}',${i})"><span class="r"></span><div class="w">↳ ${op.name} · ${op.owner}</div><div class="t">${esc(f.text)}</div><div class="a">${money(f.amount)}</div></button>`}
+    return `<button class="tile ${s===i?"sel":""}" onclick="pick('${q.id}',${i})"><span class="r"></span><div class="w">asked by ${PEOPLE[op.by].name}</div><div class="t">${esc(op.v)}</div></button>`}).join("");
+  const bar=q.type==="conflict"?budgetBar(q,true):"";
+  return `<div class="ic conf ${isP?"need":""}"><div class="head">${kindChip(q)}${q.type==="conflict"?"Pick one to keep. The other agent re-plans.":"The agent paused until you choose."}</div><div class="mini">${tiles}</div>${bar}
+    <div class="acts"><button class="btn sm ${isP?"":"ghost"}" onclick="act('${q.id}')">${mainLabel(q)}</button>${q.state==="skipped"?"":`<button class="lnk" onclick="later('${q.id}')">${q.type==="conflict"?"Keep both for now":"Later"}</button>`}</div></div>`;
+}
+function budgetBar(q,thin){
+  const s=sel(q), op=q.options[s], a=F[op.fid].amount, base=approvedTotal(), rest=CAP-base-a;
+  return `<div class="bar ${thin?"thin":""}"><i class="g" style="width:${base/CAP*100}%"></i><i class="p" style="width:${a/CAP*100}%"></i><i class="q" style="width:${rest/CAP*100}%"></i></div>
+  <div class="bl"><span>${k(a)} ${op.name} + ${k(rest)} for ${q.options[1-s].name}'s re-plan</span><span>fits ${k(CAP)}</span></div>`;
+}
+
+/* ---------- home dashboard */
+function current(){
+  const open=openItems();
+  if(S.pick){const q=Q.find(x=>x.id===S.pick&&x.state!=="done");if(q)return q}
+  return open[0]||null;
+}
+function renderHome(){
+  const q=current(), p=pending(), threads=[...new Set(p.map(x=>x.cid))];
+  const busy=Object.entries(S.typing).filter(([c])=>CH[c]).map(([c,a])=>`<span>${a} is writing in ${where(c)} <span class="typing"><i></i><i></i><i></i></span></span>`).join("");
+  let body;
+  if(q){
+    body=focusCard(q);
+    const rest=p.filter(x=>x.id!==q.id);
+    const restOpen=rest.filter(x=>x.state==="open"), restLater=rest.filter(x=>x.state==="skipped");
+    body+=restOpen.length?`<div class="queue"><span class="lbl">Also waiting · ${restOpen.length}</span>${restOpen.map(queueRow).join("")}</div>`:"";
+    body+=restLater.length?`<div class="queue"><span class="lbl">Saved for later · ${restLater.length}</span>${restLater.map(queueRow).join("")}</div>`:"";
+  } else body=doneView();
+  const open=openItems().length;
+  const sub=open?`${open} decision${open>1?"s":""} in ${threads.length} thread${threads.length>1?"s":""} need you. Agents keep working while you decide.`:"Nothing needs you right now.";
+  $("main").innerHTML=`<div class="top"><span class="n">Home</span><span class="d">Everything that needs you, across all threads</span></div>
+    <div class="home"><div class="hd"><div><h1>Good afternoon, Lia</h1><div class="sub">${sub}</div></div><div class="live">${busy}</div></div>${body}</div>`;
+}
+function queueRow(x){
+  return `<button class="q" onclick="S.pick='${x.id}';S.edit=null;render()">${kindChip(x)}<div><div class="t">${esc(title(x))}</div><div class="s">${where(x.cid)}${x.type==="finding"?" · "+F[x.fid].agent:""}</div></div><span class="r">${x.state==="skipped"?"later":"open"} →</span></button>`;
+}
+function focusCard(q){
+  const head=`<div class="ft">${kindChip(q)}<span>${where(q.cid)} · ${q.type==="finding"?F[q.fid].agent:q.type==="clash"?q.agent:"raised by Coordinator"}</span><button class="lnk x" onclick="go('${q.cid}')">Open in ${where(q.cid)} ↗</button></div>`;
+  let body="";
+  if(q.type==="conflict"){
+    const base=approvedTotal();
+    body=`<h2>${title(q)}</h2><div class="sub2">Pick what to keep. The other agent re-plans to fit what's left. You decide because you own #launch.</div>
+    <div class="tiles">${q.options.map((op,i)=>{const f=F[op.fid];return `<button class="tile ${sel(q)===i?"sel":""}" onclick="pick('${q.id}',${i})"><span class="r"></span><div class="w"><span class="av sm ai">${f.agent[0]}</span>↳ ${op.name} · owner ${op.owner}</div><div class="t">${esc(f.text)}</div><div class="a">${money(f.amount)}</div><div class="o">${op.other} re-plans to fit ${money(CAP-base-f.amount)}</div></button>`}).join("")}</div>
+    ${budgetBar(q)}
+    <div class="quote"><div class="av sm utku">U</div><span>Utku: "${esc(q.quote.text)}"</span></div>
+    <div class="fa"><button class="btn lg" onclick="act('${q.id}')">${mainLabel(q)}</button><button class="lnk" onclick="later('${q.id}')">Keep both for now</button>${keys(true)}</div>`;
+  } else if(q.type==="finding"){
+    const f=F[q.fid];
+    body=`<h2>${f.agent} proposes</h2><div class="sub2">Approve it and every agent builds on it from now on.</div>
+    <div class="big1"><span class="av lg ai">${f.agent[0]}</span>${S.edit===q.id?`<textarea class="ed" id="ed-${q.id}" style="flex:1">${esc(f.text)}</textarea>`:`<div style="font-weight:600;font-size:16px">${esc(f.text)}</div>`}${f.amount?`<span class="a">${money(f.amount)}</span>`:'<span class="a dim" style="font-size:13px">no cost</span>'}</div>
+    ${f.suggest?`<div class="sg">AI suggests <b>keep</b>: ${esc(f.suggest)}</div>`:""}
+    <div class="fa"><button class="btn lg" onclick="act('${q.id}')">${mainLabel(q)}</button>${S.edit===q.id?"":`<button class="lnk" onclick="S.edit='${q.id}';render();setTimeout(()=>$('ed-${q.id}')?.focus(),0)">Edit</button>`}<button class="lnk" onclick="rejectItem('${q.id}')">Reject</button>${q.state==="skipped"?"":`<button class="lnk" onclick="later('${q.id}')">Later</button>`}${keys(false)}</div>`;
+  } else {
+    body=`<h2>${title(q)}</h2><div class="sub2">${q.topic}. The agent paused until you choose. You decide because you own #launch.</div>
+    <div class="tiles">${q.options.map((op,i)=>`<button class="tile ${sel(q)===i?"sel":""}" onclick="pick('${q.id}',${i})"><span class="r"></span><div class="w"><span class="av sm ${PEOPLE[op.by].cls}">${PEOPLE[op.by].name[0]}</span>asked by ${PEOPLE[op.by].name}</div><div class="t" style="font-size:16px">${esc(op.v)}</div></button>`).join("")}</div>
+    <div class="fa"><button class="btn lg" onclick="act('${q.id}')">${mainLabel(q)}</button>${q.state==="skipped"?"":`<button class="lnk" onclick="later('${q.id}')">Later</button>`}${keys(true)}</div>`;
+  }
+  return `<div class="focus" id="focus">${head}${body}</div>`;
+}
+const keys=t=>`<div class="keys"><span><span class="kbd">↵</span> confirm</span>${t?'<span><span class="kbd">←</span><span class="kbd">→</span> choose</span>':""}<span><span class="kbd">L</span> later</span></div>`;
+function doneView(){
+  const sk=Q.filter(q=>q.state==="skipped").length;
+  return `<div class="focus"><div class="done-v"><div class="ring">✓</div><h2>${S.merged?`Merged at ${S.merged}`:"All caught up"}</h2><div class="sub">${S.merged?"Everything is in team memory. New proposals will show up here.":"Agents keep working. New decisions will show up here and on their thread."}</div>
+  <div class="stats"><div><b>${S.session}</b><span>decided this session</span></div><div><b>${M.length}</b><span>in team memory</span></div><div><b>${k(approvedTotal())}</b><span>of ${k(CAP)} committed</span></div>${sk?`<div><b>${sk}</b><span>saved for later</span></div>`:""}</div>
+  ${S.merged?`<button class="btn lg ghost" onclick="S.modal='export';render()">Export again</button>`:`<button class="btn lg" onclick="S.modal='merge';render()">Wrap up &amp; merge</button>`}</div></div>`;
+}
+
+/* ---------- right panel */
+function renderPanel(){
+  const t=(id,l,c)=>`<button class="tab ${S.tab===id?"on":""}" onclick="S.tab='${id}';renderPanel()">${l}<span class="c" id="c-${id}">${c}</span></button>`;
+  let body="",foot="";
+  if(S.tab==="members"){
+    body=`<div class="lbl gl">People · 2 online</div>`+Object.entries(PEOPLE).map(([id,p])=>`<div class="mr ${p.on?"":"off"}"><div class="av ${p.cls}">${p.name[0]}${p.on?'<span class="dot"></span>':""}</div><div><div class="n">${p.name}${id==="lia"?' <span class="dim" style="font-weight:500">(you)</span>':""}</div><div class="s">${p.role}</div></div></div>`).join("")
+      +`<div class="lbl gl">Agents · ${AG.length}</div>`+AG.map(a=>{
+        const busy=S.typing[a.id]?` · writing <span class="typing"><i></i><i></i><i></i></span>`:"";
+        return `<div class="mr"><div class="av ai">${a.ini}</div><div style="min-width:0"><div class="n">${a.name} <span class="tag">AI</span></div><div class="s">${a.where}${busy}</div></div><span class="tg">${a.on?"Joins in":"On @mention"}<button class="sw ${a.on?"on":""}" onclick="toggleAgent('${a.id}')" aria-label="Toggle replies"></button></span></div>`}).join("")
+      +`<div class="note">Every agent reads along. <b style="color:var(--mut)">Joins in</b>: it speaks up when something relevant changes. <b style="color:var(--mut)">On @mention</b>: it replies only when asked.</div>`;
+    foot=`<button class="btn ghost" onclick="toast('In the real app: invite link, or paste your OpenRouter key and create your agent.','info')">+ Invite a person or add your agent</button>`;
+  } else if(S.tab==="memory"){
+    const a=approvedTotal(), dash=Math.min(1,a/CAP)*119.4;
+    body=`<div class="bud"><svg width="48" height="48" viewBox="0 0 48 48"><circle cx="24" cy="24" r="19" stroke="rgba(255,255,255,.08)" stroke-width="6" fill="none"/><circle class="v" cx="24" cy="24" r="19" stroke="#5ad08a" stroke-width="6" fill="none" stroke-dasharray="${dash} 120" stroke-linecap="round" transform="rotate(-90 24 24)"/></svg><div><div class="big">${money(a)}</div><div class="s">approved of ${money(CAP)}</div></div></div>
+      <div class="lbl gl">Decided · ${M.length} · every agent reads these</div>`
+      +[...M].reverse().map(d=>`<div class="dec ${d.fresh?"new":""}"><span class="ck">✓</span><div><div class="t">${esc(d.text)}${d.amount?` · ${k(d.amount)}`:""}</div><div class="s">${d.src} · approved by ${d.by} · ${d.at}</div></div></div>`).join("")
+      +(O.length?`<div class="lbl gl">Outdated</div>`+O.map(o=>`<div class="dec old"><span class="ck">✓</span><div><div class="t">${esc(o.text)}</div><div class="s">${esc(o.note)}</div></div></div>`).join(""):"");
+    foot=`<button class="btn ghost" onclick="S.modal='export';render()">Export decisions</button><div class="h">Markdown for Discord, Docs or GitHub</div>`;
+    M.forEach(d=>d.fresh=false);
+  } else {
+    body=`<div class="lbl gl">Today</div>`+H.map((h,i)=>`<div class="hi2"><div class="rl"><span class="pt ${h.k==="r"?"r":h.k==="g"?"g":h.k==="n"?"n":""}"></span>${i<H.length-1?'<span class="hl"></span>':""}</div><div class="bx"><div class="t">${esc(h.text)}</div><div class="s">${h.at}${h.sub?" · "+esc(h.sub):""}</div>${h.snap&&i>0?`<button class="back" onclick="restore(${i})">↺ Return to this point</button>`:""}</div></div>`).join("");
+    foot=`<div class="h" style="margin:0">Returning is logged too, so nothing is ever lost.</div>`;
+  }
+  $("rp").innerHTML=`<div class="tabs">${t("members","Members",AG.length+3)}${t("memory","Memory",M.length)}${t("history","History",H.length)}</div><div class="rb">${body}</div><div class="rf">${foot}</div>`;
+}
+
+/* ============================== actions */
+function go(v){S.view=v;S.edit=null;S.pick=null;render();if(v!=="home")$("inp")?.focus()}
+function pick(id,i){S.sel[id]=i;render()}
+function remember(text,src,amount){M.push({text,src,by:"Lia",at:now(),amount,fresh:true})}
+function log(text,kind="ok",sub){H.unshift({at:stamp(),text,k:kind,sub,snap:snap()})}
+const short=t=>t.length>34?t.slice(0,34)+"…":t;
+
+function act(id){
+  const q=Q.find(x=>x.id===id); if(!q||q.state==="done") return;
+  const s=sel(q);
+  if(q.type==="finding"){
+    const f=F[q.fid], ed=$("ed-"+id);
+    if(S.edit===id&&ed){const v=ed.value.trim();if(v&&v!==f.text){f.text=v;f.edited=true}}
+    f.status="approved"; remember(f.text,"↳ "+f.tid,f.amount);
+    log(`Lia approved "${short(f.text)}"`,"ok",f.edited?"edited first":"");
+  } else if(q.type==="conflict"){
+    const keep=q.options[s], lose=q.options[1-s];
+    F[keep.fid].status="approved";
+    F[lose.fid].status="rejected";F[lose.fid].reason=`Over budget · ${keep.replan.agent} re-planning`;
+    remember(F[keep.fid].text,"↳ "+keep.name,F[keep.fid].amount);
+    MSG.push({cid:"launch",kind:"ev",text:`Lia kept ↳ ${keep.name}. ${keep.replan.agent} is re-planning to fit ${k(CAP-approvedTotal())}.`});
+    log(`Lia kept ↳ ${keep.name} over ↳ ${lose.name}`,"n","conflict resolved");
+    replan(keep.replan);
+  } else {
+    const ch=q.options[s];
+    remember(`Launch discount goes to: ${ch.v.toLowerCase()}`,"↳ pricing");
+    MSG.push({cid:"pricing",kind:"ev",text:`Lia chose "${ch.v}". Pricing Agent continues with that.`});
+    log(`Lia chose "${ch.v}" for the discount`,"ok","instruction clash");
+  }
+  q.state="done";q.choice=s;
+  finish(q,true);
+}
+function rejectItem(id){
+  const q=Q.find(x=>x.id===id), f=F[q.fid];
+  f.status="rejected";f.reason="Rejected by Lia";q.state="done";
+  log(`Lia rejected "${short(f.text)}"`,"r");
+  toast("Rejected. The agent won't build on it.","info");
+  finish(q,false);
+}
+function later(id){
+  const q=Q.find(x=>x.id===id); q.state="skipped";
+  toast("Saved for later. The merge report asks once more.","info");
+  finish(q,false);
+}
+function finish(q,won){
+  S.edit=null; S.pick=null; if(won||q.state==="done") S.session++;
+  const go2=()=>{render(); if(won){toast(`Saved to team memory · ${M.length} decisions`);const c=$("c-memory");if(c){c.classList.add("bump");setTimeout(()=>c.classList.remove("bump"),500)}}
+    const b=$("b-"+q.cid); if(b){b.classList.add("pop");setTimeout(()=>b.classList.remove("pop"),250)} };
+  const fc=$("focus");
+  if(S.view==="home"&&fc){fc.classList.add("out");setTimeout(go2,200)} else go2();
+}
+function replan(r){
+  S.typing[r.tid]=r.agent; S.typing[r.tid==="pricing"?"pricing":"growth"]=r.agent; render();
+  setTimeout(()=>{
+    delete S.typing[r.tid];
+    F[r.fid]={tid:r.tid,agent:r.agent,text:r.text,amount:r.amount,status:"draft",suggest:r.suggest};
+    MSG.push({cid:r.tid,kind:"agent",who:r.agent,ini:r.agent[0],at:now(),text:r.msg,card:{t:"finding",ids:[r.fid]}});
+    Q.push({id:r.fid,type:"finding",fid:r.fid,cid:r.tid,state:"open"});
+    toast(`${r.agent} re-planned in ${where(r.tid)}: ${k(r.amount)}`,"info");
+    const fc=$("focus"); if(fc&&S.view==="home"&&!current()) {} // done view will swap to it
+    render();
+  },2600);
+}
+function restore(i){
+  const h=H[i]; if(!confirm(`Return team memory to how it was at ${h.at}? This is logged too.`)) return;
+  const s=JSON.parse(h.snap); F=s.F;Q=s.Q;M=s.M;O=s.O;
+  log(`Lia returned to ${h.at}`,"g","everything after is still in history");
+  MSG.push({cid:"launch",kind:"ev",text:`Lia returned team memory to ${h.at}`});
+  S.merged=false; toast(`Back to ${h.at}. Agents now see that version.`,"info"); render();
+}
+function toggleAgent(id){const a=AG.find(x=>x.id===id);a.on=!a.on;toast(a.on?`${a.name} will join in when something relevant changes.`:`${a.name} now replies only when @mentioned.`,"info");renderPanel()}
+
+/* composer */
+function onSend(e){
+  if(e.key!=="Enter") return;
+  const v=e.target.value.trim(); if(!v) return; e.target.value="";
+  if(v.startsWith("/merge")){S.modal="merge";return render()}
+  if(v.startsWith("/export")){S.modal="export";return render()}
+  const cid=S.view;
+  MSG.push({cid,kind:"person",who:"lia",at:now(),text:v});renderFeed();
+  const m=v.match(/@(Coordinator|Growth|Pricing|Pitch)/i); if(!m) return;
+  const who={coordinator:["Coordinator","✦"],growth:["Growth Agent","G"],pricing:["Pricing Agent","P"],pitch:["Pitch Agent","Pi"]}[m[1].toLowerCase()];
+  S.typing[cid]=who[0];render();
+  setTimeout(()=>{delete S.typing[cid];
+    const reply=who[0]==="Coordinator"?(/plan/i.test(v)?`Here's the plan from approved decisions only: ${M.map(d=>d.text).join("; ")}.`:"On it. I'll split or summarise as needed."):`Got it, Lia. I'll work that in and post an updated proposal here for you to approve.`;
+    MSG.push({cid,kind:"agent",who:who[0],ini:who[1],at:now(),text:reply});render()},1600);
+}
+
+/* keyboard on Home */
+document.addEventListener("keydown",e=>{
+  if(S.modal&&e.key==="Escape"){S.modal=null;return render()}
+  if(S.view!=="home"||S.modal) return;
+  if(["TEXTAREA","INPUT"].includes(e.target.tagName)) return;
+  const q=current(); if(!q) return;
+  if(e.key==="Enter"){e.preventDefault();act(q.id)}
+  else if((e.key==="ArrowLeft"||e.key==="ArrowRight")&&q.type!=="finding"){pick(q.id,1-sel(q))}
+  else if(e.key.toLowerCase()==="l"&&q.state!=="skipped") later(q.id);
+});
+
+/* ============================== merge + export */
+function renderLayer(){
+  const L=$("layer");
+  L.innerHTML=S.modal==="merge"?mergeView():S.modal==="export"?exportView():"";
+}
+function bg(e){if(e.target===e.currentTarget){S.modal=null;render()}}
+function mergeView(){
+  const kept=Object.values(F).filter(f=>f.status==="approved"), rej=Object.values(F).filter(f=>f.status==="rejected"), sk=pending();
+  return `<div class="ov" onmousedown="bg(event)"><div class="mx"><h2>Wrap up #launch</h2><div class="mut">Here's what this round produced. Anything left for later is asked once more. You can still skip it.</div>
+  <h5 class="lbl">Kept · ${kept.length}</h5>${kept.map(f=>`<div class="mrow"><span style="color:var(--ok)">✓</span><div style="flex:1">${esc(f.text)}${f.amount?` · ${money(f.amount)}`:""}<div class="s">↳ ${f.tid} · ${f.agent}</div></div></div>`).join("")||'<div class="mrow mut">Nothing yet</div>'}
+  ${sk.length?`<h5 class="lbl">Still open · ${sk.length}</h5>${sk.map(q=>`<div class="mrow"><span style="color:var(--acc)">•</span><div style="flex:1">${esc(title(q))}<div class="s">${where(q.cid)}</div></div><button class="lnk" onclick="S.modal=null;S.view='home';S.pick='${q.id}';render()">Decide now</button></div>`).join("")}`:""}
+  <h5 class="lbl">Not kept · ${rej.length}</h5>${rej.map(f=>`<div class="mrow"><span style="color:var(--bad)">✕</span><div style="flex:1;color:var(--mut)">${esc(f.text)}<div class="s">${esc(f.reason||"")}</div></div></div>`).join("")||'<div class="mrow mut">None</div>'}
+  <div class="mf"><button class="lnk" onclick="S.modal=null;render()">Not now</button><button class="btn lg" onclick="doMerge()">Merge &amp; export</button></div></div></div>`;
+}
+function doMerge(){S.merged=now();log("Lia merged #launch","n",`${M.length} decisions in memory`);MSG.push({cid:"launch",kind:"ev",text:`Lia merged #launch · ${M.length} decisions in team memory`});S.modal="export";render();burst(innerWidth/2,innerHeight/2-140,18)}
+function md(){
+  return `# Campus App Team · approved decisions\n\nGoal: Launch our campus app at 3 universities\nBudget: ${money(approvedTotal())} of ${money(CAP)}\n\n`+M.map(d=>`- **${d.text}**${d.amount?` (${money(d.amount)})`:""}. ${d.src}, approved by ${d.by} ${d.at}`).join("\n")+`\n\n_Exported from Synapsis. Only approved decisions are included._`;
+}
+function exportView(){
+  return `<div class="ov" onmousedown="bg(event)"><div class="mx"><h2>Export decisions</h2><div class="mut">Paste into Discord, Google Docs or GitHub. Every line keeps its source and who approved it.</div><pre class="md">${esc(md())}</pre>
+  <div class="mf"><button class="lnk" onclick="S.modal=null;render()">Close</button><button class="btn lg" onclick="navigator.clipboard?.writeText(md());toast('Copied to clipboard')">Copy Markdown</button></div></div></div>`;
+}
+
+/* ============================== toast + sparks */
+function toast(text,kind){
+  const el=document.createElement("div");el.className="toast "+(kind||"");
+  el.innerHTML=`<span class="ic2">${kind==="info"?"i":"✓"}</span><span>${esc(text)}</span>`;
+  $("toasts").innerHTML="";$("toasts").appendChild(el);
+  if(!kind){const r=el.getBoundingClientRect();burst(r.left+22,r.top+18,10)}
+  clearTimeout(toast.t);toast.t=setTimeout(()=>el.remove(),3200);
+}
+function burst(x,y,n){
+  const cols=["#5ad08a","#ff7a45","#ffd36b","#ececef"];
+  for(let i=0;i<n;i++){const s=document.createElement("i");s.className="spark";const a=Math.random()*Math.PI*2,d=30+Math.random()*50;
+    s.style.cssText=`left:${x}px;top:${y}px;background:${cols[i%4]};--dx:${Math.cos(a)*d}px;--dy:${Math.sin(a)*d}px`;document.body.appendChild(s);setTimeout(()=>s.remove(),900)}
+}
+function resetAll(){init();render();toast("Mockup reset","info")}
+init();render();
+</script>
+</body>
+</html>

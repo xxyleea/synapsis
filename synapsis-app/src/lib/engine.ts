@@ -1,0 +1,883 @@
+// Synapsis product logic: commands, agents, findings, live conflicts, approvals, merge, history.
+// Pure state changes happen inside `mutate`; model calls happen between mutations.
+import { mutate, load, create, storageMode } from "./store";
+import { ask, parseJSON, CALL_CAP, DEFAULT_MODEL, hasServerKey } from "./llm";
+import { newServer, person, FIXTURES } from "./seed";
+import type { Agent, Card, Channel, Conflict, Finding, FindingKind, FindingStatus, Msg, PublicState, ServerState, Thread } from "./types";
+
+// ------------------------------------------------------------------ context
+/** One human action. Collects background work and enforces the agent loop breaker. */
+export class Ctx {
+  jobs: Promise<unknown>[] = [];
+  replies = 0;
+  constructor(public slug: string, public maxReplies = 3) {}
+  bg(p: Promise<unknown>) {
+    this.jobs.push(p.catch((e) => console.error("[synapsis job]", e)));
+  }
+  /** Loop breaker: at most `maxReplies` agent replies per human action. */
+  allow() {
+    if (this.replies >= this.maxReplies) return false;
+    this.replies++;
+    return true;
+  }
+  async drain() {
+    let n = 0;
+    while (n < this.jobs.length) {
+      const batch = this.jobs.slice(n);
+      n = this.jobs.length;
+      await Promise.allSettled(batch);
+    }
+  }
+}
+
+// ------------------------------------------------------------------ small helpers
+const KINDS: FindingKind[] = ["Decision", "Recommendation", "Risk", "Open question", "Note"];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const cap1 = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const hm = () => new Date().toTimeString().slice(0, 5);
+const uid = (s: ServerState, p: string) => `${p}${++s.seq}`;
+export const money = (n: number, cur = "HK$") => `${cur}${Math.round(n).toLocaleString("en-US")}`;
+const nameOf = (s: ServerState, id?: string | null) => (id && (s.people[id]?.name || s.agents[id]?.name)) || "Synapsis";
+const threads = (s: ServerState) => s.threadOrder.map((id) => s.conts[id] as Thread).filter(Boolean);
+const chanOf = (s: ServerState, cid: string): Channel => {
+  const c = s.conts[cid];
+  return (c?.type === "thread" ? s.conts[c.channelId] : c) as Channel;
+};
+
+function byHandle(s: ServerState, h: string) {
+  const l = h.toLowerCase();
+  for (const p of Object.values(s.people)) if (p.handle.toLowerCase() === l) return { kind: "person" as const, id: p.id };
+  for (const a of Object.values(s.agents)) if (a.handle.toLowerCase() === l) return { kind: "agent" as const, id: a.id };
+  return null;
+}
+function mentions(s: ServerState, text: string) {
+  const out: { kind: "person" | "agent"; id: string }[] = [];
+  for (const m of text.matchAll(/@(\w+)/g)) {
+    const r = byHandle(s, m[1]);
+    if (r && !out.find((x) => x.id === r.id)) out.push(r);
+  }
+  return out;
+}
+
+function post(s: ServerState, cid: string, m: Partial<Msg> & { atype: Msg["atype"]; text: string }): Msg {
+  const msg: Msg = { id: uid(s, "m"), cid, time: hm(), at: Date.now(), ...m } as Msg;
+  s.conts[cid].messages.push(msg);
+  return msg;
+}
+const sys = (s: ServerState, cid: string, text: string, extra: Partial<Msg> = {}) => post(s, cid, { atype: "system", text, ...extra });
+function findMsg(s: ServerState, id: string): Msg | undefined {
+  for (const c of Object.values(s.conts)) {
+    const m = c.messages.find((x) => x.id === id);
+    if (m) return m;
+  }
+}
+
+function statuses(s: ServerState) {
+  const o: Record<string, FindingStatus> = {};
+  for (const f of Object.values(s.findings)) o[f.id] = f.status;
+  return o;
+}
+function log(s: ServerState, actor: string, action: string, text: string) {
+  s.history.push({ id: uid(s, "h"), at: Date.now(), time: hm(), actor, action, text, statuses: statuses(s) });
+}
+
+function approvedBudget(s: ServerState, channelId: string, exceptAuthor?: string) {
+  return Object.values(s.findings)
+    .filter((f) => f.channelId === channelId && f.tag === "budget" && f.status === "approved" && f.author !== exceptAuthor)
+    .reduce((a, f) => a + (f.amount || 0), 0);
+}
+
+function suggestFor(s: ServerState, channelId: string, tag: string | null, amount: number | null) {
+  const ch = s.conts[channelId] as Channel;
+  if (tag === "budget" && amount && ch.caps.budget) {
+    const after = approvedBudget(s, channelId) + amount;
+    if (after > ch.caps.budget) return { verdict: "reject" as const, why: `over budget: approved spend would reach ${money(after, ch.caps.currency)} of ${money(ch.caps.budget, ch.caps.currency)}` };
+    return { verdict: "keep" as const, why: `fits the budget; ${money(ch.caps.budget - after, ch.caps.currency)} left after this` };
+  }
+  return { verdict: "keep" as const, why: "no clash with approved decisions" };
+}
+
+interface FindingIn {
+  kind?: string;
+  text?: string;
+  tag?: string | null;
+  amount?: number | null;
+  suggest?: { verdict?: string; why?: string } | null;
+}
+function cleanFinding(f: FindingIn | null | undefined): FindingIn | null {
+  if (!f || !f.text) return null;
+  const tag = f.tag ? String(f.tag).toLowerCase() : null;
+  const amount = f.amount != null && !isNaN(Number(f.amount)) ? Math.round(Number(f.amount)) : null;
+  return {
+    kind: KINDS.includes(f.kind as FindingKind) ? f.kind : "Recommendation",
+    text: String(f.text).slice(0, 240),
+    tag: tag === "budget" && amount ? "budget" : tag && tag !== "null" ? tag : null,
+    amount: tag === "budget" ? amount : null,
+    suggest: f.suggest && (f.suggest.verdict === "keep" || f.suggest.verdict === "reject") ? f.suggest : null,
+  };
+}
+
+function addFinding(s: ServerState, tid: string, author: string, msgId: string, f: FindingIn, fixture = false): Finding {
+  const t = s.conts[tid] as Thread;
+  const id = uid(s, "f");
+  const fd: Finding = {
+    id,
+    tid,
+    channelId: t.channelId,
+    author,
+    msg: msgId,
+    kind: (f.kind as FindingKind) || "Recommendation",
+    text: f.text || "",
+    tag: f.tag ?? null,
+    amount: f.amount ?? null,
+    status: "draft",
+    suggest: (f.suggest as Finding["suggest"]) || suggestFor(s, t.channelId, f.tag ?? null, f.amount ?? null),
+    decidedBy: null,
+    decidedAt: null,
+    reason: null,
+    fixture,
+    createdAt: Date.now(),
+  };
+  s.findings[id] = fd;
+  t.findings.push(id);
+  return fd;
+}
+
+/** Replace the author's open draft with the same tag (a revision), keeping it in history. */
+function supersedeSameTag(s: ServerState, author: string, tid: string, tag: string | null, reason: string) {
+  if (!tag) return;
+  for (const f of Object.values(s.findings))
+    if (f.author === author && f.tid === tid && f.tag === tag && (f.status === "draft" || f.status === "skipped")) {
+      f.status = f.tag === "budget" ? "rejected" : "superseded";
+      f.reason = reason;
+    }
+}
+
+// ------------------------------------------------------------------ instant rule checks
+/** Budget rule: approved + pending spend for the channel must stay under its cap. Runs on every change. */
+function runRules(s: ServerState, channelId: string, actor?: string) {
+  const ch = s.conts[channelId] as Channel;
+  const capB = ch?.caps?.budget;
+  const existing = Object.values(s.conflicts).find((c) => c.channelId === channelId && c.kind === "budget" && c.state !== "resolved");
+  if (!capB) return;
+  const active = Object.values(s.findings)
+    .filter((f) => f.channelId === channelId && f.tag === "budget" && ["approved", "draft", "skipped"].includes(f.status))
+    .sort((a, b) => a.createdAt - b.createdAt);
+  const total = active.reduce((a, f) => a + (f.amount || 0), 0);
+  const ids = active.map((f) => f.id);
+  if (total > capB) {
+    if (existing) {
+      const same = existing.findingIds.length === ids.length && existing.findingIds.every((x) => ids.includes(x));
+      if (existing.state === "kept_both" && same) return;
+      existing.findingIds = ids;
+      existing.total = total;
+      existing.cap = capB;
+      if (existing.state === "kept_both") existing.state = "open";
+      return;
+    }
+    const c: Conflict = { id: uid(s, "c"), channelId, kind: "budget", tag: "budget", findingIds: ids, msgIds: [], state: "open", total, cap: capB, createdAt: Date.now() };
+    s.conflicts[c.id] = c;
+    const where = new Set([channelId, ...active.map((f) => f.tid)]);
+    for (const cid of where) c.msgIds.push(sys(s, cid, "Budget conflict", { card: { type: "conflict", id: c.id } }).id);
+  } else if (existing) {
+    existing.state = "resolved";
+    existing.total = total;
+    existing.resolution = existing.resolution || `Fits the budget now (${money(total, ch.caps.currency)} of ${money(capB, ch.caps.currency)})`;
+    existing.resolvedBy = existing.resolvedBy || actor;
+  }
+}
+
+// ------------------------------------------------------------------ instruction conflicts (keyword rules)
+const TOPICS = [
+  { tag: "deck style", opts: [["neon green", /neon|green|lime/i], ["monochrome", /monochrome|black and white|grey|gray/i]] },
+  { tag: "pricing style", opts: [["aggressive discounts", /aggressive|discount/i], ["premium pricing", /premium|keep prices/i]] },
+  { tag: "database", opts: [["Postgres", /postgres/i], ["SQLite", /sqlite/i], ["Firebase", /firebase/i]] },
+  { tag: "login", opts: [["skip login", /skip login|no login/i], ["keep login", /keep login|add login/i]] },
+] as const;
+function topics(text: string) {
+  const out: { tag: string; value: string }[] = [];
+  for (const T of TOPICS) for (const [v, re] of T.opts) if ((re as RegExp).test(text)) { out.push({ tag: T.tag, value: v as string }); break; }
+  return out;
+}
+
+// ------------------------------------------------------------------ model access
+interface AgentOut { text: string; card?: Card | null; findings?: FindingIn[]; fixture?: boolean; supersedeTag?: string | null; supersedeReason?: string; after?: (s: ServerState, m: Msg) => void }
+
+async function callModel(ctx: Ctx, a: Agent | null, system: string, user: string, maxTokens = 600) {
+  const row = await load(ctx.slug);
+  if (!row) return null;
+  const st = row.state;
+  if (st.usage.calls >= CALL_CAP) return null;
+  const key = (a?.ownerId && st.secrets[a.ownerId]) || null;
+  if (!key && !hasServerKey) return null;
+  const r = await ask(key, a?.model || null, system, user, maxTokens);
+  await mutate(ctx.slug, (s) => {
+    s.usage.calls++;
+    s.usage.tokens += r.tokens;
+    s.usage.cost += r.cost;
+    s.usage.lastError = r.error;
+    const by = (s.usage.byAgent ||= {});
+    const k = a?.id || "coordinator";
+    const u = (by[k] ||= { calls: 0, tokens: 0, cost: 0 });
+    u.calls++;
+    u.tokens += r.tokens;
+    u.cost += r.cost;
+  });
+  return r.text;
+}
+
+function approvedText(s: ServerState, channelId?: string) {
+  const d = Object.values(s.findings).filter((f) => f.status === "approved" && (!channelId || f.channelId === channelId));
+  return d.length ? d.map((f) => `- [${f.kind}] ${f.text}${f.amount ? ` (${money(f.amount)})` : ""} (approved by ${nameOf(s, f.decidedBy)})`).join("\n") : "(nothing approved yet)";
+}
+function draftsText(s: ServerState, channelId: string) {
+  const d = Object.values(s.findings).filter((f) => f.channelId === channelId && (f.status === "draft" || f.status === "skipped"));
+  return d.length ? d.map((f) => `- UNAPPROVED [${(s.conts[f.tid] as Thread).name}] ${f.text}${f.amount ? ` (${money(f.amount)})` : ""}`).join("\n") : "(none)";
+}
+function recent(s: ServerState, cid: string, n = 12) {
+  return s.conts[cid].messages.filter((m) => m.atype !== "system" && !m.visibleTo).slice(-n).map((m) => `${nameOf(s, m.author)}: ${m.text}`).join("\n");
+}
+function agentSystem(s: ServerState, a: Agent) {
+  const ch = a.threadId ? chanOf(s, a.threadId) : (s.conts[s.channelOrder[0]] as Channel);
+  return `You are ${a.name}, an AI agent in Synapsis, a live room where a team of people and AI agents work together. ${a.instructions ? "Your instructions: " + a.instructions + "." : ""} Your task: ${a.task}.
+Team goal: ${ch.goal || "(not set)"}${ch.caps.budget ? `\nBudget cap: ${money(ch.caps.budget, ch.caps.currency)}` : ""}
+APPROVED team decisions (treat these as true):\n${approvedText(s)}
+Other sub-threads' drafts (NOT approved, don't treat as true):\n${draftsText(s, ch.id)}
+Be concrete and brief.`;
+}
+
+/** Show "typing", produce the reply (model or scripted), then post it with any findings. */
+async function agentSay(ctx: Ctx, aid: string, cid: string, produce: () => Promise<AgentOut>, opts: Partial<Msg> = {}, minDelay = 800) {
+  await mutate(ctx.slug, (s) => {
+    (s.typing[cid] ||= []).includes(aid) || s.typing[cid].push(aid);
+    if (s.agents[aid]) s.agents[aid].status = "working";
+  });
+  const t0 = Date.now();
+  let out: AgentOut;
+  try {
+    out = await produce();
+  } catch (e) {
+    console.error(e);
+    out = { text: "Something went wrong on my side. Try again." };
+  }
+  const wait = minDelay - (Date.now() - t0);
+  if (wait > 0) await sleep(wait);
+  return mutate(ctx.slug, (s) => {
+    s.typing[cid] = (s.typing[cid] || []).filter((x) => x !== aid);
+    const a = s.agents[aid];
+    if (a && a.status === "working") a.status = "idle";
+    const m = post(s, cid, { atype: "agent", author: aid, text: out.text, card: out.card || null, ...opts });
+    const t = s.conts[cid]?.type === "thread" ? (s.conts[cid] as Thread) : null;
+    if (t && out.findings?.length) {
+      if (out.supersedeTag !== undefined) supersedeSameTag(s, aid, t.id, out.supersedeTag ?? null, out.supersedeReason || "replaced by a revised plan");
+      const ids = out.findings.map((f) => addFinding(s, t.id, aid, m.id, f, !!out.fixture).id);
+      m.card = { type: "findings", ids };
+      runRules(s, t.channelId);
+    }
+    out.after?.(s, m);
+    return m;
+  });
+}
+
+// ------------------------------------------------------------------ public API
+export async function getOrCreate(slug: string) {
+  let row = await load(slug);
+  if (!row && (slug === "demo-stage" || slug.startsWith("try-"))) {
+    await create(newServer(slug, "demo"));
+    row = await load(slug);
+  }
+  return row;
+}
+
+export async function createServer(name: string, template: "demo" | "blank" = "blank") {
+  const slug = `${(name || "team").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || "team"}-${Math.random().toString(36).slice(2, 7)}`;
+  await create(newServer(slug, template, name));
+  return slug;
+}
+
+export function toPublic(s: ServerState, version: number): PublicState {
+  const { secrets, ...rest } = s;
+  const keys: Record<string, boolean> = {};
+  for (const k of Object.keys(secrets || {})) keys[k] = true;
+  const live = (hasServerKey || Object.keys(keys).length > 0) && s.usage.calls < CALL_CAP;
+  return { ...rest, keys, version, mode: { storage: storageMode, ai: live ? "live" : "scripted", serverKey: hasServerKey, cap: CALL_CAP, defaultModel: DEFAULT_MODEL } };
+}
+
+export async function join(ctx: Ctx, rawName: string) {
+  const name = String(rawName || "").trim().slice(0, 24);
+  if (!name) return { error: "Enter your name." };
+  const res = await mutate(ctx.slug, (s) => {
+    let p = Object.values(s.people).find((x) => x.name.toLowerCase() === name.toLowerCase());
+    const returning = !!p && p.lastSeen > 0 && Date.now() - p.lastSeen > 90_000;
+    if (!p) {
+      let id = name.toLowerCase().replace(/\W/g, "") || "person";
+      let n = 2;
+      while (s.people[id] || s.agents[id]) id = id.replace(/\d+$/, "") + n++;
+      p = s.people[id] = person(id, name);
+    }
+    const ch = s.conts[s.channelOrder[0]] as Channel;
+    if (!ch.ownerId) ch.ownerId = p.id;
+    const first = p.lastSeen === 0;
+    p.lastSeen = Date.now();
+    const busy = Object.values(s.conts).some((c) => c.messages.some((m) => m.atype === "person"));
+    return { id: p.id, catchUp: busy && (first || returning) };
+  });
+  if (res.catchUp) ctx.bg(postSummary(ctx, null, res.id));
+  return { ok: true, id: res.id };
+}
+
+export async function ping(slug: string, me: string) {
+  const row = await load(slug);
+  if (!row?.state.people[me]) return;
+  if (Date.now() - row.state.people[me].lastSeen < 25_000) return;
+  await mutate(slug, (s) => {
+    if (s.people[me]) s.people[me].lastSeen = Date.now();
+  });
+}
+
+type Body = Record<string, unknown> & { type: string };
+
+export async function act(ctx: Ctx, me: string, b: Body): Promise<Record<string, unknown>> {
+  const row = await load(ctx.slug);
+  if (!row) return { error: "Server not found." };
+  if (!row.state.people[me]) return { error: "Join first." };
+  const str = (k: string) => String(b[k] ?? "");
+  switch (b.type) {
+    case "send": return send(ctx, me, str("cid"), str("text"));
+    case "confirmSplit": return confirmSplit(ctx, me, str("msg"));
+    case "split": return splitNow(ctx, me, str("cid"), (b.items as { name: string; task: string; owner: string }[]) || []);
+    case "laterInstr": return mutate(ctx.slug, (s) => { const m = findMsg(s, str("msg")); if (m?.card?.type !== "iconflict" || m.card.state !== "open") return { error: "Already handled." }; m.card.later = true; return { ok: true }; });
+    case "cancelSplit": return mutate(ctx.slug, (s) => { const m = findMsg(s, str("msg")); if (m?.card?.state !== "pending") return { error: "Already handled." }; m.card.state = "cancelled"; sys(s, m.cid, `${nameOf(s, me)} cancelled the split.`); return { ok: true }; });
+    case "approve": return decide(ctx, me, [str("fid")], "approved");
+    case "approveMany": return decide(ctx, me, (b.fids as string[]) || [], "approved");
+    case "reject": return decide(ctx, me, [str("fid")], "rejected", str("reason") || "rejected by the team");
+    case "rejectMany": return decide(ctx, me, (b.fids as string[]) || [], "rejected", "rejected in the merge report");
+    case "skip": return decide(ctx, me, [str("fid")], "skipped");
+    case "edit": return editFinding(ctx, me, str("fid"), str("text"));
+    case "resolve": return resolveConflict(ctx, me, str("conflict"), str("keep"));
+    case "resolveInstr": return resolveInstr(ctx, me, str("msg"), Number(b.i));
+    case "sendBack": return sendBack(ctx, me, (b.fids as string[]) || [], str("note"));
+    case "merged": return mutate(ctx.slug, (s) => { log(s, me, "merge", `${nameOf(s, me)} merged ${str("scope") || "the channel"}: ${str("summary")}`); sys(s, str("cid") || s.channelOrder[0], `${nameOf(s, me)} merged ${str("scope")}. ${str("summary")}`); return { ok: true }; });
+    case "restore": return restore(ctx, me, str("hid"));
+    case "setReply": return mutate(ctx.slug, (s) => { const a = s.agents[str("aid")]; if (!a) return { error: "No such agent." }; a.replyMode = str("mode") === "relevant" ? "relevant" : "mention"; return { ok: true }; });
+    case "saveKey": return mutate(ctx.slug, (s) => { const k = str("key").trim(); if (k) s.secrets[me] = k; else delete s.secrets[me]; return { ok: true }; });
+    case "createAgent": return createAgent(ctx, me, b);
+    case "handover": return handover(ctx, me, str("tid"), str("to"));
+    case "reset": return reset(ctx, me);
+    default: return { error: "Unknown action." };
+  }
+}
+
+// ------------------------------------------------------------------ sending + commands
+async function send(ctx: Ctx, me: string, cid: string, raw: string) {
+  const text = raw.trim();
+  if (!text) return { error: "Nothing to send." };
+  const m = await mutate(ctx.slug, (s) => (s.conts[cid] ? post(s, cid, { atype: "person", author: me, text }) : null));
+  if (!m) return { error: "Channel not found." };
+  if (text.startsWith("/")) return command(ctx, me, cid, m, text);
+  const row = (await load(ctx.slug))!;
+  const s = row.state;
+  if (/@checkconflict\b/i.test(text)) ctx.bg(checkConflicts(ctx, me, cid, m));
+  const ho = text.match(/@(\w+)\s+take over\s+(?:the\s+)?#?([\w-]+)/i);
+  if (ho) {
+    const p = byHandle(s, ho[1]);
+    const t = threads(s).find((x) => x.name.toLowerCase() === ho[2].toLowerCase());
+    if (p && t) return handover(ctx, me, t.id, p.id);
+  }
+  for (const r of mentions(s, text)) if (r.kind === "agent" && ctx.allow()) ctx.bg(agentRespond(ctx, r.id, m, cid));
+  return { ok: true };
+}
+
+async function command(ctx: Ctx, me: string, cid: string, m: Msg, text: string): Promise<Record<string, unknown>> {
+  const cmd = text.split(/\s+/)[0].toLowerCase();
+  const arg = text.slice(cmd.length).trim();
+  const priv = (t: string, card?: Card) => mutate(ctx.slug, (s) => { sys(s, cid, t, { visibleTo: me, card: card || null }); return { ok: true }; });
+  switch (cmd) {
+    case "/goal": {
+      if (!arg) return priv("Add the goal, for example /goal Launch our app · budget HK$50k");
+      return mutate(ctx.slug, (s) => {
+        const ch = chanOf(s, cid);
+        ch.goal = arg;
+        const b = arg.match(/budget\s*(?:of\s*)?(HK\$|US\$|\$|€|£)?\s*([\d.,]+)\s*(k|m)?/i);
+        if (b) {
+          ch.caps.budget = Number(b[2].replace(/,/g, "")) * (b[3]?.toLowerCase() === "k" ? 1000 : b[3]?.toLowerCase() === "m" ? 1e6 : 1);
+          ch.caps.currency = b[1] || ch.caps.currency || "$";
+        }
+        if (!ch.ownerId) ch.ownerId = me;
+        sys(s, ch.id, `${nameOf(s, me)} set the goal: ${arg}${ch.caps.budget ? ` · budget cap ${money(ch.caps.budget, ch.caps.currency)}` : ""}`);
+        log(s, me, "goal", `Goal set: ${arg}`);
+        runRules(s, ch.id, me);
+        return { ok: true };
+      });
+    }
+    case "/split": ctx.bg(proposeSplit(ctx, me, cid, m, arg)); return { ok: true };
+    case "/agent": return createAgent(ctx, me, { type: "createAgent", name: arg.split(/\s+/)[0], task: arg.split(/\s+/).slice(1).join(" ") });
+    case "/merge": return { ok: true, openMerge: arg.replace(/^#/, "") || cid };
+    case "/export": return { ok: true, openExport: true };
+    case "/summary": ctx.bg(postSummary(ctx, m, null)); return { ok: true };
+    case "/help": return priv("Commands", { type: "help" });
+    default: return priv(`Unknown command ${cmd}. Type /help to see commands.`);
+  }
+}
+
+// ------------------------------------------------------------------ split into sub-threads
+async function proposeSplit(ctx: Ctx, me: string, cid: string, m: Msg, arg: string) {
+  let tasks = arg.split(/[,;|]|\band\b/).map((x) => x.trim().toLowerCase().replace(/[^\w\s-]/g, "")).filter(Boolean).slice(0, 5);
+  await agentSay(ctx, "coordinator", cid, async () => {
+    if (!tasks.length) {
+      const s = (await load(ctx.slug))!.state;
+      const j = parseJSON<string[]>(await callModel(ctx, null, "You split a team goal into 2-4 parallel tasks. Reply ONLY with a JSON array of short lowercase task names (1-2 words each).", `Goal: ${chanOf(s, cid).goal}\nRecent chat:\n${recent(s, cid)}`, 200));
+      tasks = Array.isArray(j) ? j.map((x) => String(x).toLowerCase().slice(0, 24)).filter(Boolean).slice(0, 4) : [];
+      if (!tasks.length) tasks = ["research", "build", "pitch"];
+    }
+    const s = (await load(ctx.slug))!.state;
+    const ppl = Object.values(s.people).sort((a, b) => a.joinedAt - b.joinedAt);
+    const items = tasks.map((t, i) => ({ name: t.replace(/\s+/g, "-"), task: t, owner: ppl.length ? ppl[i % ppl.length].id : me }));
+    return { text: `Here's how I'd split this. Each sub-thread gets an agent and an owner.`, card: { type: "split", items, state: "pending", channel: chanOf(s, cid).id } };
+  }, { replyTo: m.id }, 900);
+}
+
+/** Split dialog: the person already chose names, tasks and owners, so create the sub-threads right away. */
+async function splitNow(ctx: Ctx, me: string, cid: string, raw: { name: string; task: string; owner: string }[]) {
+  const items = raw
+    .map((it) => ({ name: String(it.name || "").trim().toLowerCase().replace(/[^\w\s-]/g, "").replace(/\s+/g, "-").slice(0, 24), task: String(it.task || it.name || "").trim().slice(0, 80), owner: String(it.owner || me) }))
+    .filter((it) => it.name)
+    .slice(0, 6);
+  if (!items.length) return { error: "Add at least one sub-thread." };
+  const m = await mutate(ctx.slug, (s) => {
+    const ch = chanOf(s, cid);
+    if (!ch) return null;
+    for (const it of items) if (!s.people[it.owner]) it.owner = me;
+    return post(s, ch.id, { atype: "person", author: me, text: `Split into ${items.map((i) => i.name).join(", ")}`, card: { type: "split", items, state: "pending", channel: ch.id } });
+  });
+  if (!m) return { error: "Channel not found." };
+  return confirmSplit(ctx, me, m.id);
+}
+
+async function confirmSplit(ctx: Ctx, me: string, msgId: string) {
+  const made = await mutate(ctx.slug, (s) => {
+    const m = findMsg(s, msgId);
+    const c = m?.card as (Card & { items: { name: string; task: string; owner: string }[]; state: string; channel: string }) | undefined;
+    if (!m || !c || c.type !== "split" || c.state !== "pending") return null;
+    c.state = "confirmed";
+    const out: { tid: string; aid: string }[] = [];
+    for (const it of c.items) {
+      const h0 = cap1(it.task.split(/\s+/)[0].replace(/[^\w]/g, "")) || "Agent";
+      let h = h0;
+      let n = 2;
+      while (byHandle(s, h)) h = h0 + n++;
+      let nm = it.name;
+      n = 2;
+      while (threads(s).some((t) => t.name === nm)) nm = `${it.name}-${n++}`;
+      const tid = uid(s, "t");
+      const aid = uid(s, "a");
+      s.agents[aid] = { id: aid, name: `${h} Agent`, handle: h, task: it.task, threadId: tid, ownerId: it.owner, model: null, instructions: "", replyMode: s.template === "demo" && /pricing/.test(it.task) ? "relevant" : "mention", status: "working", instr: {} };
+      s.conts[tid] = { id: tid, type: "thread", channelId: c.channel, name: nm, task: it.task, ownerKind: "person", ownerId: it.owner, status: "working", deadline: null, agents: [aid], people: [it.owner], findings: [], messages: [] };
+      s.threadOrder.push(tid);
+      sys(s, tid, `Sub-thread created by ${nameOf(s, me)}. Owner: ${nameOf(s, it.owner)}. Agent: ${h} Agent.`);
+      out.push({ tid, aid });
+    }
+    sys(s, c.channel, `${nameOf(s, me)} confirmed the split: ${out.map((o) => "#" + (s.conts[o.tid] as Thread).name).join(", ")}`, { card: { type: "threads", ids: out.map((o) => o.tid) } });
+    log(s, me, "split", `${nameOf(s, me)} split #${(s.conts[c.channel] as Channel).name} into ${out.map((o) => "#" + (s.conts[o.tid] as Thread).name).join(", ")}`);
+    return out;
+  });
+  if (!made) return { error: "That split was already handled." };
+  made.forEach((o, i) => ctx.bg(firstPass(ctx, o.aid, o.tid, i)));
+  return { ok: true };
+}
+
+async function firstPass(ctx: Ctx, aid: string, tid: string, i: number) {
+  const s0 = (await load(ctx.slug))!.state;
+  const a = s0.agents[aid];
+  const fixKey = s0.template === "demo" ? Object.keys(FIXTURES).find((k) => a.task.includes(k)) : undefined;
+  const isTry = ctx.slug.startsWith("try-");
+  const delay = fixKey === "pricing" ? Number(process.env.DEMO_PRICING_DELAY_MS || (isTry ? 7000 : 18000)) : 600 + i * 500;
+  await sleep(300 + i * 300);
+  await agentSay(ctx, aid, tid, async () => ({ text: `Starting on ${a.task}. I'll post findings here as cards you can approve.` }), {}, 400);
+  await agentSay(ctx, aid, tid, async () => {
+    if (fixKey) return { text: `First pass on ${a.task}:`, findings: FIXTURES[fixKey].map((f) => ({ ...f })), fixture: true };
+    const s = (await load(ctx.slug))!.state;
+    const j = parseJSON<FindingIn[]>(await callModel(ctx, a, agentSystem(s, a), `Produce first-pass findings for your sub-thread "${a.task}". Reply ONLY with a JSON array of 2-3 objects: {"kind":"Decision|Recommendation|Risk|Open question","text":"one concrete sentence under 25 words","tag":"budget" or null,"amount": number or null,"suggest":{"verdict":"keep|reject","why":"short reason"}}. Use tag "budget" with an amount only when the finding spends money from the team budget.`, 700));
+    const fs = Array.isArray(j) ? j.map(cleanFinding).filter(Boolean) as FindingIn[] : [];
+    return { text: `First pass on ${a.task}:`, findings: fs.length ? fs : [{ kind: "Recommendation", text: `First draft of the ${a.task} plan is ready for review.` }, { kind: "Open question", text: `What does success look like for ${a.task}?` }] };
+  }, {}, delay);
+}
+
+// ------------------------------------------------------------------ agents replying
+async function agentRespond(ctx: Ctx, aid: string, m: Msg, fromCid: string) {
+  const s = (await load(ctx.slug))!.state;
+  const a = s.agents[aid];
+  if (!a) return;
+  if (a.builtin === "coordinator" || !a.threadId) return roomAgentRespond(ctx, aid, m, fromCid);
+  const where = a.threadId;
+  if (a.status === "paused") return agentSay(ctx, aid, where, async () => ({ text: "I'm paused until the instruction conflict above is resolved." }), { replyTo: m.id }, 400);
+  // instruction conflicts (two people, opposite instructions)
+  const tps = topics(m.text);
+  for (const tp of tps) {
+    const prev = a.instr[tp.tag];
+    if (prev && prev.value !== tp.value && prev.by !== m.author) {
+      await mutate(ctx.slug, (st) => { st.agents[aid].status = "paused"; });
+      return agentSay(ctx, aid, where, async () => ({
+        text: `I've stopped. I got two different instructions about ${tp.tag}. Which one should I follow?`,
+        card: { type: "iconflict", agent: aid, tag: tp.tag, opts: [{ value: prev.value, by: prev.by, msg: prev.msg }, { value: tp.value, by: m.author, msg: m.id }], state: "open" },
+      }), { replyTo: m.id }, 500);
+    }
+  }
+  await mutate(ctx.slug, (st) => tps.forEach((tp) => (st.agents[aid].instr[tp.tag] = { value: tp.value, by: m.author!, msg: m.id })));
+  const steered = fromCid !== where ? { cid: fromCid, by: m.author! } : null;
+  if (steered) await mutate(ctx.slug, (st) => { sys(st, fromCid, `→ ${nameOf(st, m.author)} steered ${a.name} in #${(st.conts[where] as Thread).name}`, { card: { type: "jump", cid: where } }); });
+  const clean = m.text.replace(/@\w+/g, "").trim();
+  await agentSay(ctx, aid, where, async () => {
+    const st = (await load(ctx.slug))!.state;
+    const mine = Object.values(st.findings).filter((f) => f.author === aid && (f.status === "draft" || f.status === "skipped"));
+    const raw = await callModel(ctx, a, agentSystem(st, a), `Your current draft findings:\n${mine.map((f) => `- ${f.text}${f.amount ? ` (${money(f.amount)}, tag ${f.tag})` : ""}`).join("\n") || "(none)"}\n\nRecent messages in your sub-thread:\n${recent(st, where)}\n\n${nameOf(st, m.author)} says: "${m.text}"\n\nReply ONLY with JSON: {"reply":"1-2 sentences","finding": null or {"kind":"...","text":"one sentence under 25 words","tag":"budget" or null,"amount": number or null}}. If the message changes one of your drafts, return the revised version as "finding" (same tag).`, 500);
+    const j = parseJSON<{ reply?: string; finding?: FindingIn }>(raw);
+    if (j?.reply) {
+      const f = cleanFinding(j.finding);
+      return { text: String(j.reply), findings: f ? [f] : [], supersedeTag: f?.tag ?? null, supersedeReason: `revised after ${nameOf(st, m.author)} steered it` };
+    }
+    // scripted fallback
+    if (/growth/.test(a.task) && /hku/i.test(m.text)) {
+      return { text: `Got it, ${nameOf(st, m.author)}. Starting with HKU only and expanding once sign-ups hit 500. Budget stays ${money(35000)}.`, findings: [{ kind: "Recommendation", text: "Campus ambassadors at HKU first; expand to CUHK and HKUST once sign-ups hit 500", tag: "budget", amount: 35000 }], supersedeTag: "budget", supersedeReason: `revised after ${nameOf(st, m.author)} steered it` };
+    }
+    if (tps.length) return { text: `Got it. Updated my ${a.task} draft: ${tps.map((tp) => `${tp.tag} = ${tp.value}`).join(", ")}.`, findings: tps.map((tp) => ({ kind: "Decision", text: `${cap1(tp.tag)}: ${tp.value} (asked by ${nameOf(st, m.author)})`, tag: tp.tag })), supersedeTag: tps[0].tag };
+    return { text: `On it. I'll fold that into the ${a.task} draft.`, findings: clean ? [{ kind: "Note", text: `${nameOf(st, m.author)}: "${clean.slice(0, 160)}"` }] : [] };
+  }, { replyTo: m.id, steeredFrom: steered }, 900);
+}
+
+function planCard(s: ServerState) {
+  return { type: "plan", ids: Object.values(s.findings).filter((f) => f.status === "approved").map((f) => f.id) };
+}
+
+async function roomAgentRespond(ctx: Ctx, aid: string, m: Msg, cid: string) {
+  const s = (await load(ctx.slug))!.state;
+  const a = s.agents[aid];
+  const text = m.text.replace(/@\w+/g, "").trim();
+  if (a.builtin === "coordinator" && /\bsplit\b/i.test(text)) {
+    const into = text.match(/into\s+(.+)$/i);
+    return proposeSplit(ctx, m.author!, cid, m, into ? into[1] : "");
+  }
+  const approved = Object.values(s.findings).filter((f) => f.status === "approved");
+  if (/plan|decid|status|agreed|so far|summar/i.test(text)) {
+    return agentSay(ctx, aid, cid, async () => {
+      if (!approved.length) return { text: "Nothing has been approved yet, so there's no agreed plan. Approve findings with ✓ and I'll build the plan from those." };
+      const st = (await load(ctx.slug))!.state;
+      const raw = await callModel(ctx, a, `You are ${a.name} in Synapsis. Use ONLY the approved decisions below. Never add facts. Answer in 2 plain sentences.`, `Approved decisions:\n${approvedText(st)}\n\nQuestion from ${nameOf(st, m.author)}: ${m.text}`, 300);
+      const ch = chanOf(st, cid);
+      const total = approved.reduce((x, f) => x + (f.amount || 0), 0);
+      return { text: raw || `Here's the plan, built only from what the team approved: ${approved.map((f) => f.text.charAt(0).toLowerCase() + f.text.slice(1)).join("; ")}.${ch.caps.budget ? ` That's ${money(total, ch.caps.currency)} of the ${money(ch.caps.budget, ch.caps.currency)} budget.` : ""}`, card: planCard(st) };
+    }, { replyTo: m.id }, 1000);
+  }
+  return agentSay(ctx, aid, cid, async () => {
+    const st = (await load(ctx.slug))!.state;
+    const raw = await callModel(ctx, a, agentSystem(st, a) + "\nAnswer in 1-3 short sentences.", `Recent messages:\n${recent(st, cid)}\n\nReply to ${nameOf(st, m.author)}: ${m.text}`, 400);
+    return { text: raw || (a.builtin === "coordinator" ? "I can split the goal into sub-threads (try “@Coordinator split this into growth and pricing”) and answer “what's our plan?” from approved decisions." : `Noted. I work from the team's approved decisions; right now there ${approved.length === 1 ? "is 1" : `are ${approved.length}`}.`) };
+  }, { replyTo: m.id }, 900);
+}
+
+/** A new decision landed: agents set to "reply when relevant" whose drafts share its tag revise. */
+async function triggerRelevant(ctx: Ctx, approved: Finding[], skip: Set<string>) {
+  const s = (await load(ctx.slug))!.state;
+  const seen = new Set<string>();
+  for (const d of approved) {
+    if (!d.tag) continue;
+    for (const f of Object.values(s.findings)) {
+      if (f.channelId !== d.channelId || f.tag !== d.tag || f.author === d.author || !["draft", "skipped"].includes(f.status)) continue;
+      const a = s.agents[f.author];
+      if (!a || a.replyMode !== "relevant" || skip.has(a.id) || seen.has(a.id)) continue;
+      const ch = s.conts[d.channelId] as Channel;
+      if (d.tag === "budget" && ch.caps.budget) {
+        const left = ch.caps.budget - approvedBudget(s, d.channelId, a.id);
+        if ((f.amount || 0) <= left) continue; // still fits, nothing to do
+      }
+      seen.add(a.id);
+      if (ctx.allow()) ctx.bg(revise(ctx, a.id, f.id, d.id));
+    }
+  }
+}
+
+/** Ask an agent to revise its draft to fit what the team approved. */
+async function revise(ctx: Ctx, aid: string, fid: string, becauseId: string | null) {
+  const s = (await load(ctx.slug))!.state;
+  const a = s.agents[aid];
+  const f = s.findings[fid];
+  if (!a || !f) return;
+  const ch = s.conts[f.channelId] as Channel;
+  const left = ch.caps.budget ? ch.caps.budget - approvedBudget(s, f.channelId, aid) : null;
+  const because = becauseId ? s.findings[becauseId] : null;
+  const lead = because ? `Team approved ${because.amount ? money(because.amount, ch.caps.currency) + " for " : ""}#${(s.conts[because.tid] as Thread).name}` : "Team decision changed";
+  await agentSay(ctx, aid, f.tid, async () => {
+    const st = (await load(ctx.slug))!.state;
+    const raw = await callModel(ctx, a, agentSystem(st, a), `The team just approved: "${because?.text || "a new decision"}". Your draft "${f.text}"${f.amount ? ` costs ${money(f.amount, ch.caps.currency)}` : ""} no longer fits.${left != null ? ` You have ${money(left, ch.caps.currency)} left.` : ""} Revise it. Reply ONLY with JSON {"reply":"1-2 sentences starting with what the team approved","finding":{"kind":"Recommendation","text":"one sentence under 25 words","tag":"${f.tag || "null"}","amount": number or null}}`, 400);
+    const j = parseJSON<{ reply?: string; finding?: FindingIn }>(raw);
+    const nf = cleanFinding(j?.finding);
+    if (j?.reply && nf) return { text: j.reply, findings: [nf], supersedeTag: f.tag, supersedeReason: "over budget, replaced by a revised plan" };
+    const demo = /pricing/.test(a.task);
+    const amt = left != null ? Math.max(0, left) : f.amount;
+    const text = demo ? "Student pricing pilot: 20% off for verified students in month one" : `Scaled-down version: ${f.text.charAt(0).toLowerCase() + f.text.slice(1)}`;
+    return { text: `${lead}, so I have ${amt != null ? money(amt, ch.caps.currency) : "less room"}. Revised: ${text.charAt(0).toLowerCase() + text.slice(1)}${amt ? `, ${money(amt, ch.caps.currency)}` : ""}.`, findings: [{ kind: "Recommendation", text, tag: f.tag, amount: f.tag === "budget" ? amt : null }], supersedeTag: f.tag, supersedeReason: "over budget, replaced by a revised plan" };
+  }, {}, 1200);
+}
+
+// ------------------------------------------------------------------ approving
+async function decide(ctx: Ctx, me: string, fids: string[], status: FindingStatus, reason?: string) {
+  const res = await mutate(ctx.slug, (s) => {
+    const done: Finding[] = [];
+    for (const fid of fids) {
+      const f = s.findings[fid];
+      if (!f || f.status === status) continue;
+      if (status === "approved" && f.status === "approved") continue;
+      f.status = status;
+      f.decidedBy = me;
+      f.decidedAt = Date.now();
+      if (status === "rejected") f.reason = reason || "rejected";
+      done.push(f);
+    }
+    if (!done.length) return { done: [] as Finding[] };
+    const verb = status === "approved" ? "approved" : status === "rejected" ? "rejected" : "skipped for now";
+    if (status !== "skipped") log(s, me, status, `${nameOf(s, me)} ${verb}: ${done.map((f) => `“${f.text}”`).join("; ")}`);
+    new Set(done.map((f) => f.channelId)).forEach((c) => runRules(s, c, me));
+    return { done };
+  });
+  if (status === "approved" && res.done.length) await triggerRelevant(ctx, res.done, new Set());
+  return { ok: true };
+}
+
+async function editFinding(ctx: Ctx, me: string, fid: string, text: string) {
+  const t = text.trim();
+  if (!t) return { error: "Text can't be empty." };
+  return mutate(ctx.slug, (s) => {
+    const f = s.findings[fid];
+    if (!f) return { error: "Finding not found." };
+    const old = f.text;
+    f.text = t.slice(0, 240);
+    f.edited = true;
+    const amt = t.match(/(?:HK\$|\$)\s*([\d,.]+)\s*(k)?/i);
+    if (f.tag === "budget" && amt) f.amount = Number(amt[1].replace(/,/g, "")) * (amt[2] ? 1000 : 1);
+    log(s, me, "edit", `${nameOf(s, me)} edited “${old}” → “${f.text}”`);
+    runRules(s, f.channelId, me);
+    return { ok: true };
+  });
+}
+
+async function resolveConflict(ctx: Ctx, me: string, cidc: string, keep: string) {
+  const res = await mutate(ctx.slug, (s) => {
+    const c = s.conflicts[cidc];
+    if (!c || c.state === "resolved") return { error: "That conflict was already resolved." };
+    const ch = s.conts[c.channelId] as Channel;
+    if (s.settings.conflictDecider === "owner" && ch.ownerId && ch.ownerId !== me)
+      return { error: `${nameOf(s, ch.ownerId)} owns #${ch.name}, so they decide this conflict.` };
+    if (keep === "both") {
+      c.state = "kept_both";
+      c.resolvedBy = me;
+      log(s, me, "conflict", `${nameOf(s, me)} kept both options for now`);
+      return { ok: true, revise: [] as string[], kept: null as Finding | null };
+    }
+    const k = s.findings[keep];
+    if (!k) return { error: "Unknown option." };
+    if (k.status !== "approved") { k.status = "approved"; k.decidedBy = me; k.decidedAt = Date.now(); }
+    const others = c.findingIds.map((id) => s.findings[id]).filter((f) => f && f.id !== k.id && f.status !== "approved");
+    c.state = "resolved";
+    c.resolvedBy = me;
+    const tn = (f: Finding) => "#" + (s.conts[f.tid] as Thread).name;
+    if (c.kind === "budget") {
+      const left = (ch.caps.budget || 0) - approvedBudget(s, ch.id);
+      // The losing drafts leave the decision counts right away; their agents post a revised plan.
+      others.forEach((f) => { f.status = "rejected"; f.reason = `over budget · ${s.agents[f.author] ? nameOf(s, f.author) + " is re-planning" : "needs a smaller plan"}`; });
+      c.resolution = `Kept ${tn(k)}${others.length ? `, asked ${others.map((f) => nameOf(s, f.author)).join(", ")} to fit ${money(left, ch.caps.currency)}` : ""}`;
+    } else {
+      others.forEach((f) => { f.status = "rejected"; f.reason = `conflicted with ${tn(k)}; the team kept that`; });
+      c.resolution = `Kept ${tn(k)}`;
+    }
+    log(s, me, "conflict", `${nameOf(s, me)} resolved a ${c.kind} conflict: ${c.resolution}`);
+    sys(s, c.channelId, `${nameOf(s, me)} resolved the conflict: ${c.resolution}.`);
+    return { ok: true, revise: c.kind === "budget" ? others.filter((f) => s.agents[f.author]).map((f) => f.id) : [], kept: k };
+  });
+  if ("error" in res) return res;
+  const skip = new Set<string>();
+  const s = (await load(ctx.slug))!.state;
+  for (const fid of res.revise) {
+    const a = s.findings[fid]?.author;
+    if (a) skip.add(a);
+    if (ctx.allow()) ctx.bg(revise(ctx, a!, fid, res.kept?.id || null));
+  }
+  if (res.kept) await triggerRelevant(ctx, [res.kept], skip);
+  return { ok: true };
+}
+
+async function resolveInstr(ctx: Ctx, me: string, msgId: string, i: number) {
+  const out = await mutate(ctx.slug, (s) => {
+    const m = findMsg(s, msgId);
+    const c = m?.card as (Card & { agent: string; tag: string; opts: { value: string }[]; state: string; chosen?: number; by?: string }) | undefined;
+    if (!m || !c || c.type !== "iconflict" || c.state !== "open") return null;
+    const t = s.conts[m.cid] as Thread;
+    const owner = t?.ownerId;
+    if (s.settings.conflictDecider === "owner" && owner && owner !== me && s.people[owner]) return { error: `${nameOf(s, owner)} owns #${t.name}, so they decide.` };
+    const o = c.opts[i];
+    c.state = "resolved"; c.chosen = i; c.by = me;
+    const a = s.agents[c.agent];
+    a.instr[c.tag] = { value: o.value, by: me, msg: m.id };
+    a.status = "idle";
+    log(s, me, "conflict", `${nameOf(s, me)} chose ${o.value} for ${c.tag}`);
+    return { aid: a.id, cid: m.cid, value: o.value, tag: c.tag, mid: m.id };
+  });
+  if (!out) return { error: "That conflict was already resolved." };
+  if ("error" in out) return out;
+  const said = await agentSay(ctx, out.aid, out.cid, async () => ({ text: `Thanks. Going with ${out.value}. Resuming work.`, findings: [{ kind: "Decision", text: `${cap1(out.tag)}: ${out.value} (chosen after a conflict)`, tag: out.tag }], supersedeTag: out.tag }), { replyTo: out.mid }, 500);
+  // The owner already chose, so the resulting decision goes straight into team memory.
+  await mutate(ctx.slug, (s) => {
+    for (const id of ((said.card?.ids as string[]) || [])) {
+      const f = s.findings[id];
+      if (f && f.status === "draft") { f.status = "approved"; f.decidedBy = me; f.decidedAt = Date.now(); }
+    }
+    log(s, me, "approved", `${nameOf(s, me)} approved: “${cap1(out.tag)}: ${out.value}”`);
+  });
+  return { ok: true };
+}
+
+async function sendBack(ctx: Ctx, me: string, fids: string[], note: string) {
+  const back = await mutate(ctx.slug, (s) => {
+    const by: Record<string, string[]> = {};
+    for (const id of fids) {
+      const f = s.findings[id];
+      if (!f) continue;
+      f.status = "draft";
+      f.reason = `sent back: ${note || "needs more work"}`;
+      (by[f.tid] ||= []).push(id);
+    }
+    const out: { tid: string; aid: string | null; msg: Msg }[] = [];
+    for (const [tid, ids] of Object.entries(by)) {
+      const t = s.conts[tid] as Thread;
+      t.status = "working";
+      const msg = post(s, tid, { atype: "person", author: me, text: `Sent back ${ids.length} item(s) from the merge report: ${note || "needs more work"}` });
+      out.push({ tid, aid: t.agents[0] || null, msg });
+    }
+    log(s, me, "sendBack", `${nameOf(s, me)} sent ${fids.length} item(s) back: ${note || "needs more work"}`);
+    return out;
+  });
+  for (const b of back) if (b.aid && ctx.allow()) ctx.bg(agentRespond(ctx, b.aid, b.msg, b.tid));
+  return { ok: true };
+}
+
+async function restore(ctx: Ctx, me: string, hid: string) {
+  return mutate(ctx.slug, (s) => {
+    const h = s.history.find((x) => x.id === hid);
+    if (!h) return { error: "Checkpoint not found." };
+    for (const f of Object.values(s.findings)) {
+      const st = h.statuses[f.id];
+      if (st) f.status = st;
+      else if (f.status === "approved") { f.status = "superseded"; f.reason = `undone: returned to the ${h.time} checkpoint`; }
+    }
+    for (const c of Object.values(s.conflicts)) if (c.state !== "resolved") c.state = "resolved";
+    s.channelOrder.forEach((c) => runRules(s, c, me));
+    log(s, me, "restore", `${nameOf(s, me)} returned memory to the checkpoint at ${h.time} (“${h.text.slice(0, 80)}”)`);
+    sys(s, s.channelOrder[0], `${nameOf(s, me)} returned team memory to the ${h.time} checkpoint. Undo is in History.`);
+    return { ok: true };
+  });
+}
+
+// ------------------------------------------------------------------ AI conflict check
+async function checkConflicts(ctx: Ctx, me: string, cid: string, m: Msg) {
+  const s0 = (await load(ctx.slug))!.state;
+  const ch = chanOf(s0, cid);
+  await agentSay(ctx, "coordinator", cid, async () => {
+    const st = (await load(ctx.slug))!.state;
+    const items = Object.values(st.findings).filter((f) => f.channelId === ch.id && ["draft", "skipped", "approved"].includes(f.status));
+    const raw = await callModel(ctx, null, "You check a team's findings for contradictions in meaning (not budget arithmetic). Reply ONLY with JSON: [{\"a\":\"id\",\"b\":\"id\",\"why\":\"short reason\"}] or [].", items.map((f) => `${f.id} [${f.status}] (#${(st.conts[f.tid] as Thread).name}) ${f.text}`).join("\n"), 400);
+    const pairs = parseJSON<{ a: string; b: string; why: string }[]>(raw);
+    const openRules = Object.values(st.conflicts).filter((c) => c.channelId === ch.id && c.state === "open").length;
+    if (!raw) return { text: `Rule checks found ${openRules ? `${openRules} open conflict(s), shown above` : "no conflicts"}. The deeper AI check needs a model key.` };
+    const valid = (pairs || []).filter((p) => st.findings[p.a] && st.findings[p.b] && p.a !== p.b).slice(0, 3);
+    return {
+      text: valid.length ? `I found ${valid.length} possible conflict(s) in meaning:` : `No conflicts in meaning found.${openRules ? ` ${openRules} rule conflict(s) still open above.` : ""}`,
+      after: (s: ServerState) => {
+        for (const p of valid) {
+          const c: Conflict = { id: uid(s, "c"), channelId: ch.id, kind: "ai", tag: "meaning", findingIds: [p.a, p.b], msgIds: [], state: "open", note: p.why, createdAt: Date.now() };
+          s.conflicts[c.id] = c;
+          c.msgIds.push(sys(s, ch.id, "Conflict", { card: { type: "conflict", id: c.id } }).id);
+        }
+      },
+    };
+  }, { replyTo: m.id }, 900);
+}
+
+// ------------------------------------------------------------------ catch-up, agents, handover, reset
+async function postSummary(ctx: Ctx, m: Msg | null, forId: string | null) {
+  const s = (await load(ctx.slug))!.state;
+  const ch = s.conts[s.channelOrder[0]] as Channel;
+  const ts = threads(s);
+  const dec = Object.values(s.findings).filter((f) => f.status === "approved");
+  const waiting = Object.values(s.findings).filter((f) => f.status === "draft" || f.status === "skipped");
+  const open = Object.values(s.conflicts).filter((c) => c.state === "open");
+  const lines = [
+    `Goal: ${ch.goal || "not set yet"}`,
+    `${ts.length} sub-thread(s)${ts.length ? ": " + ts.map((t) => `#${t.name} (${nameOf(s, t.ownerId)})`).join(", ") : ""}.`,
+    `${dec.length} approved decision(s)${dec.length ? ": " + dec.slice(-3).map((f) => `“${f.text}”`).join("; ") : ""}.`,
+    `${waiting.length} finding(s) waiting for a decision.`,
+    open.length ? `${open.length} open conflict(s) need ${nameOf(s, ch.ownerId)}.` : "No open conflicts.",
+  ];
+  await agentSay(ctx, "coordinator", ch.id, async () => ({ text: forId ? `Welcome back, ${nameOf(s, forId)}. Here's what happened while you were gone:` : "Here's where things stand:", card: { type: "summary", lines } }), { replyTo: m?.id || null, visibleTo: forId }, 500);
+}
+
+async function createAgent(ctx: Ctx, me: string, b: Record<string, unknown>) {
+  const name = String(b.name || "").replace(/[^\w]/g, "").slice(0, 20);
+  if (!name) return { error: "Give the agent a name, for example /agent Pitch" };
+  const out = await mutate(ctx.slug, (s) => {
+    let h = cap1(name);
+    let n = 2;
+    while (byHandle(s, h)) h = cap1(name) + n++;
+    const id = uid(s, "a");
+    s.agents[id] = { id, name: `${h} Agent`, handle: h, task: String(b.task || `helping the team (${h.toLowerCase()})`).slice(0, 80), threadId: null, ownerId: me, model: String(b.model || "").trim() || null, instructions: String(b.instructions || "").slice(0, 600), replyMode: b.replyMode === "relevant" ? "relevant" : "mention", status: "idle", instr: {} };
+    sys(s, s.channelOrder[0], `${nameOf(s, me)} added ${h} Agent${s.agents[id].model ? ` (${s.agents[id].model})` : ""}. It starts from the team's approved decisions only.`);
+    log(s, me, "agent", `${nameOf(s, me)} added ${h} Agent`);
+    return { ok: true, aid: id, handle: h };
+  });
+  return out;
+}
+
+async function handover(ctx: Ctx, me: string, tid: string, to: string) {
+  return mutate(ctx.slug, (s) => {
+    const t = s.conts[tid] as Thread;
+    if (!t || t.type !== "thread") return { error: "Sub-thread not found." };
+    const isAgent = !!s.agents[to];
+    if (!s.people[to] && !isAgent) return { error: "Pick a person or agent." };
+    const prev = t.ownerId;
+    t.ownerId = to;
+    t.ownerKind = isAgent ? "agent" : "person";
+    if (!isAgent && !t.people.includes(to)) t.people.push(to);
+    const msgs = t.messages.filter((x) => x.atype !== "system").length;
+    sys(s, tid, `${nameOf(s, me)} handed #${t.name} to ${nameOf(s, to)} (was ${nameOf(s, prev)}). Full context attached: ${msgs} message(s), ${t.findings.length} finding(s).`);
+    sys(s, t.channelId, `Handover: #${t.name} is now owned by ${nameOf(s, to)}`, { card: { type: "jump", cid: tid } });
+    log(s, me, "handover", `#${t.name}: ${nameOf(s, prev)} → ${nameOf(s, to)}`);
+    return { ok: true };
+  });
+}
+
+async function reset(ctx: Ctx, me: string) {
+  const row = await load(ctx.slug);
+  if (!row) return { error: "Server not found." };
+  if (row.state.template !== "demo") return { error: "Only demo servers can be reset." };
+  const fresh = newServer(ctx.slug, "demo", row.state.name);
+  fresh.secrets = row.state.secrets;
+  for (const p of Object.values(row.state.people)) if (!fresh.people[p.id]) fresh.people[p.id] = { ...p, lastSeen: 0 };
+  await mutate(ctx.slug, (s) => {
+    Object.assign(s, fresh);
+    sys(s, "launch", `${nameOf(s, me)} reset the demo server.`);
+  });
+  return { ok: true };
+}
+
+/** /try: give a visitor their own copy of the demo with sub-threads already running. */
+export async function makeTryServer() {
+  const slug = `try-${Math.random().toString(36).slice(2, 8)}`;
+  await create(newServer(slug, "demo"));
+  const ctx = new Ctx(slug);
+  const m = await mutate(slug, (s) => post(s, "launch", { atype: "person", author: "lia", text: "@Coordinator split this into growth and pricing" }));
+  const items = [
+    { name: "growth", task: "growth", owner: "lia" },
+    { name: "pricing", task: "pricing", owner: "utku" },
+  ];
+  const sm = await mutate(slug, (s) => post(s, "launch", { atype: "agent", author: "coordinator", text: "Here's how I'd split this. Each sub-thread gets an agent and an owner.", replyTo: m.id, card: { type: "split", items, state: "pending", channel: "launch" } }));
+  await confirmSplit(ctx, "lia", sm.id);
+  return { slug, ctx };
+}

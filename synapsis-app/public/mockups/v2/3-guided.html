@@ -1,0 +1,95 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>3 · Guided room</title><link rel="stylesheet" href="base.css">
+<style>
+.app{display:grid;grid-template-columns:64px 220px 1fr 290px;height:100vh}
+.rail{background:var(--bg);display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 0;border-right:1px solid var(--line)}
+.srv{width:42px;height:42px;border-radius:14px;background:var(--hi);display:grid;place-items:center;font-weight:700;font-size:13px;color:var(--mut)}
+.srv.on{background:var(--tx);color:var(--bg)}
+.side{background:var(--p1);border-right:1px solid var(--line);padding:16px 10px;display:flex;flex-direction:column}
+.side .t{font-weight:700;padding:0 8px 14px}
+.it{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;color:var(--mut);font-weight:500}
+.it.on{background:var(--hi);color:var(--tx)}
+.it.sub{padding-left:24px;font-size:13px}
+.it .r{margin-left:auto;font-size:11px}
+.st{width:8px;height:8px;border-radius:50%;background:var(--dim)}.st.w{background:var(--acc)}.st.k{background:var(--ok)}
+.sec{padding:16px 8px 6px}
+main{display:flex;flex-direction:column;background:var(--p2);min-width:0}
+.steps{display:flex;align-items:center;padding:14px 24px;border-bottom:1px solid var(--line);gap:0}
+.step{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut);white-space:nowrap}
+.step .n{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;background:var(--hi);color:var(--mut)}
+.step.d .n{background:var(--okS);color:var(--ok)}
+.step.c{color:var(--tx);font-weight:600}.step.c .n{background:var(--acc);color:#1a0d06;box-shadow:0 0 0 4px var(--accS)}
+.ln{flex:1;height:2px;background:var(--line2);margin:0 10px;min-width:20px}.ln.d{background:var(--ok)}
+.feed{flex:1;padding:20px 28px;display:flex;flex-direction:column;justify-content:flex-end;gap:16px;overflow:hidden}
+.m{display:flex;gap:12px}.m .b2{flex:1;min-width:0}.m .h{display:flex;gap:8px;align-items:baseline}.m .h b{font-weight:600}.m .h .tm{font-size:11px;color:var(--dim)}
+.m p{color:#d6d6dc}
+.ev{display:flex;align-items:center;gap:10px;color:var(--mut);font-size:13px;padding-left:44px}
+.ev .l{flex:1;height:1px;background:var(--line)}
+.fc{margin-top:8px;border:1px solid var(--line2);border-radius:12px;padding:12px 14px;background:var(--card);display:flex;gap:12px;align-items:center;max-width:560px}
+.fc .a{font:600 14px "JetBrains Mono";margin-left:auto}
+.vs{margin-top:8px;display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:stretch;max-width:620px}
+.vs .o{border:1px solid var(--line2);border-radius:12px;padding:12px;background:var(--card)}
+.vs .o .k{font-size:11px;color:var(--mut)}.vs .o .t{font-weight:500;margin:4px 0}.vs .o .a{font:600 15px "JetBrains Mono"}
+.vs .x{display:grid;place-items:center;color:var(--bad);font-weight:800}
+.next{margin:0 20px 12px;border-radius:14px;background:linear-gradient(90deg,rgba(255,122,69,.16),rgba(255,122,69,.05));border:1px solid var(--accL);padding:14px 16px;display:flex;align-items:center;gap:14px}
+.next .ic{width:34px;height:34px;border-radius:10px;background:var(--acc);color:#1a0d06;display:grid;place-items:center;font-weight:800}
+.next .t{font-weight:600}.next .s{font-size:12px;color:var(--mut)}
+.next .btn{margin-left:auto}
+.comp{margin:0 20px 18px;border:1px solid var(--line2);border-radius:12px;padding:12px 14px;color:var(--dim);display:flex;gap:10px;align-items:center}
+.comp .pl{width:22px;height:22px;border-radius:50%;background:var(--hi);display:grid;place-items:center;color:var(--mut)}
+aside{background:var(--p1);border-left:1px solid var(--line);padding:18px 16px;display:flex;flex-direction:column;gap:12px}
+.party{display:flex;flex-direction:column;gap:8px}
+.pc{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
+.pc .n{font-weight:600;font-size:13px}.pc .s{font-size:11px;color:var(--mut)}
+.tg{margin-left:auto;width:30px;height:18px;border-radius:9px;background:var(--hi);position:relative}
+.tg::after{content:"";position:absolute;left:3px;top:3px;width:12px;height:12px;border-radius:50%;background:var(--mut)}
+.tg.on{background:var(--acc)}.tg.on::after{left:15px;background:#1a0d06}
+.memc{border-radius:14px;padding:14px;background:var(--card);border:1px solid var(--line)}
+.memc .big{font-size:26px;font-weight:800;letter-spacing:-.02em}
+.xp{height:8px;border-radius:4px;background:var(--hi);margin:8px 0 6px;overflow:hidden}.xp i{display:block;height:100%;width:40%;background:var(--ok)}
+</style></head><body>
+<div class="app">
+<div class="rail"><div class="logo"></div><div class="srv on">CA</div><div class="srv">HK</div><div class="srv">+</div></div>
+<div class="side"><div class="t">Campus App Team</div>
+  <div class="it on"># launch</div>
+  <div class="it sub"><span class="st w"></span>growth<span class="r mut">Lia</span></div>
+  <div class="it sub"><span class="st w"></span>pricing<span class="r mut">Utku</span></div>
+  <div class="it"># pitch-deck</div>
+  <div class="it"># general</div>
+  <div class="sec lbl">Shortcuts</div>
+  <div class="it"><span class="kbd">/</span> commands</div>
+  <div class="it"><span class="kbd">@</span> ask an agent</div>
+</div>
+<main>
+  <div class="steps">
+    <div class="step d"><span class="n">✓</span>Set goal</div><div class="ln d"></div>
+    <div class="step d"><span class="n">✓</span>Split work</div><div class="ln d"></div>
+    <div class="step d"><span class="n">✓</span>Agents work</div><div class="ln d"></div>
+    <div class="step c"><span class="n">4</span>Decide</div><div class="ln"></div>
+    <div class="step"><span class="n">5</span>Merge &amp; export</div>
+  </div>
+  <div class="feed">
+    <div class="ev"><span class="l"></span>Lia split #launch into growth and pricing<span class="l"></span></div>
+    <div class="m"><div class="av lg ai">G</div><div class="b2"><div class="h"><b>Growth Agent</b><span class="chip">#growth</span><span class="tm">17:12</span></div><p>Fastest way to first sign-ups is ambassadors at all three campuses.</p>
+      <div class="fc"><span class="chip acc">Proposal</span>Campus ambassadors at HKU, CUHK, HKUST<span class="a">HK$35,000</span></div></div></div>
+    <div class="m"><div class="av lg ai">P</div><div class="b2"><div class="h"><b>Pricing Agent</b><span class="chip">#pricing</span><span class="tm">17:12</span></div><p>A 50% first-month discount gets students to try it.</p>
+      <div class="fc"><span class="chip acc">Proposal</span>50% off first month for everyone<span class="a">HK$25,000</span></div></div></div>
+    <div class="m"><div class="av lg ai">✦</div><div class="b2"><div class="h"><b>Coordinator</b><span class="tm">17:12</span></div><p>Heads up: these two add up to HK$60k. The budget is HK$50k.</p>
+      <div class="vs"><div class="o"><div class="k">#growth</div><div class="t">Ambassadors</div><div class="a">HK$35k</div></div><div class="x">vs</div><div class="o"><div class="k">#pricing</div><div class="t">50% discount</div><div class="a">HK$25k</div></div></div></div></div>
+  </div>
+  <div class="next"><div class="ic">4</div><div><div class="t">Your move: pick what fits the budget</div><div class="s">You own #launch. The other agent re-plans with what's left.</div></div><button class="btn">Decide now →</button></div>
+  <div class="comp"><span class="pl">+</span>Message #launch, or <span class="men">@Growth</span> to steer</div>
+</main>
+<aside>
+  <div class="memc"><div class="lbl">Team memory</div><div class="big">2 decisions</div><div class="xp"><i></i></div><div class="mut" style="font-size:12px">HK$35k of HK$50k committed · open to see all</div></div>
+  <div class="lbl" style="margin-top:6px">In this room</div>
+  <div class="party">
+    <div class="pc"><div class="av lia">L<span class="dot"></span></div><div><div class="n">Lia</div><div class="s">Owner · online</div></div></div>
+    <div class="pc"><div class="av utku">U<span class="dot"></span></div><div><div class="n">Utku</div><div class="s">Owns #pricing · online</div></div></div>
+    <div class="pc"><div class="av ai">G</div><div><div class="n">Growth Agent</div><div class="s">Speaks when relevant</div></div><span class="tg on"></span></div>
+    <div class="pc"><div class="av ai">P</div><div><div class="n">Pricing Agent</div><div class="s">Speaks when @mentioned</div></div><span class="tg"></span></div>
+    <div class="pc" style="border-style:dashed;background:transparent;color:var(--mut)"><div class="av ai" style="border-style:dashed">+</div><div><div class="n" style="color:var(--tx)">Bring your agent</div><div class="s">Your OpenRouter key + a role</div></div></div>
+  </div>
+</aside>
+</div>
+<script>document.querySelectorAll('.logo').forEach(l=>l.innerHTML='<svg width="18" height="18" viewBox="0 0 20 20"><circle cx="5" cy="6" r="2.4" fill="#fff"/><circle cx="15" cy="6" r="2.4" fill="#fff"/><circle cx="10" cy="15" r="2.4" fill="#fff"/><path d="M5 6L15 6L10 15Z" stroke="#fff" stroke-width="1.5" fill="none"/></svg>')</script>
+</body></html>
