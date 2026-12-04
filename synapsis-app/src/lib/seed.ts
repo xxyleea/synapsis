@@ -99,3 +99,17 @@ export const PR_FIXTURE = {
   test: "48 passed · 2.1s",
   preview: { title: "Campus App", sub: "Students: 20% off your first month", cta: "Sign up with your .edu.hk email" },
 };
+
+/** Hackathon template: once the team approves the waitlist landing page, the Code Agent ships it. */
+export const BUILD_PR_FIXTURE = {
+  pr: 7,
+  title: "Waitlist landing page",
+  steps: [
+    { op: "read" as const, file: "app/page.tsx" },
+    { op: "edit" as const, file: "app/page.tsx", add: 58, del: 3 },
+    { op: "edit" as const, file: "app/api/waitlist/route.ts", add: 34 },
+    { op: "edit" as const, file: "lib/db.ts", add: 12 },
+  ],
+  test: "12 passed · 1.4s",
+  preview: { title: "Synapsis", sub: "One room for your team and its AI agents. Every decision becomes shared memory.", cta: "Join the waitlist" },
+};

@@ -63,7 +63,7 @@ export function CodeCard({ m, card, big, primary, focus }: { m: Msg; card: PRCar
       )}
       {!dev || !open ? (
         <div className="prev">
-          <div className="bar">Preview · signup page</div>
+          <div className="bar">Preview · {card.steps.some((x) => x.file === "app/page.tsx") ? "landing page" : "signup page"}</div>
           <div className="in"><div className="t1">{card.preview.title}</div><div className="t2">{card.preview.sub}</div><span className="cta">{card.preview.cta}</span></div>
         </div>
       ) : null}

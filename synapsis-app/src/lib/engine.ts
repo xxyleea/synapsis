@@ -2,7 +2,7 @@
 // Pure state changes happen inside `mutate`; model calls happen between mutations.
 import { mutate, load, create, storageMode } from "./store";
 import { ask, parseJSON, CALL_CAP, DEFAULT_MODEL, hasServerKey } from "./llm";
-import { newServer, person, FIXTURES, BUILD_FIXTURES, PR_FIXTURE } from "./seed";
+import { newServer, person, FIXTURES, BUILD_FIXTURES, PR_FIXTURE, BUILD_PR_FIXTURE } from "./seed";
 import { ancestors, contextIds, descendants, parentOf } from "./tree";
 import type { Agent, Card, Channel, Conflict, Finding, FindingKind, FindingStatus, Msg, PublicState, ServerState, Thread, PRCard } from "./types";
 
@@ -547,7 +547,7 @@ async function firstPass(ctx: Ctx, aid: string, tid: string, i: number) {
   await agentSay(ctx, aid, tid, async () => {
     if (fixKey) return { text: `First pass on ${a.task}:`, findings: fixtures[fixKey].map((f) => ({ ...f })), fixture: true };
     const s = (await load(ctx.slug))!.state;
-    const j = parseJSON<FindingIn[]>(await callModel(ctx, a, agentSystem(s, a), `Produce first-pass findings for your sub-thread "${a.task}". Reply ONLY with a JSON array of 2-3 objects: {"kind":"Decision|Recommendation|Risk|Open question","text":"one concrete sentence under 25 words","tag":"budget" or null,"amount": number or null,"suggest":{"verdict":"keep|reject","why":"under 12 words"}}. Use tag "budget" with an amount only when the finding spends money from the team budget. For "suggest", review it like a critical teammate, not its author: say reject when it is vague, repeats or contradicts an approved decision, is out of scope for the goal and deadline, or costs more than it returns. Do not default to keep. At least one of your findings should be a weaker option you would suggest rejecting.`, 700));
+    const j = parseJSON<FindingIn[]>(await callModel(ctx, a, agentSystem(s, a), `Produce first-pass findings for your sub-thread "${a.task}". Reply ONLY with a JSON array of 2-3 objects: {"kind":"Decision|Recommendation|Risk|Open question","text":"one concrete sentence under 25 words","tag":"budget" or null,"amount": number or null,"suggest":{"verdict":"keep|reject","why":"under 12 words"}}. Use tag "budget" with an amount only when the finding spends money from the team budget. For "suggest", review it like a critical teammate, not its author: say reject when it is vague, repeats or contradicts an approved decision, is out of scope for the goal and deadline, or costs more than it returns. Do not default to keep. At least one of your findings should be a weaker option you would suggest rejecting.${s.template === "build" ? " Don't propose spending money: the business-model and pitch-deck sub-threads own the budget, so use tag null." : ""}`, 700));
     const fs = Array.isArray(j) ? j.map(cleanFinding).filter(Boolean) as FindingIn[] : [];
     return { text: `First pass on ${a.task}:`, findings: fs.length ? fs : [{ kind: "Recommendation", text: `First draft of the ${a.task} plan is ready for review.` }, { kind: "Open question", text: `What does success look like for ${a.task}?` }] };
   }, {}, delay);
@@ -575,6 +575,8 @@ async function agentRespond(ctx: Ctx, aid: string, m: Msg, fromCid: string) {
   }
   await mutate(ctx.slug, (st) => tps.forEach((tp) => (st.agents[aid].instr[tp.tag] = { value: tp.value, by: m.author!, msg: m.id })));
   if (s.template === "demo" && /\b(build|code)/.test(a.task)) return codeAgentSteer(ctx, aid, m, fromCid);
+  // Hackathon: a quoted wording change to an open PR is handled like the demo; anything else goes to the live model.
+  if (s.template === "build" && isCodeAgent(s, aid) && /["“'][^"”']{3,80}["”']/.test(m.text) && s.conts[where].messages.some((x) => x.card?.type === "code" && x.card.state === "open")) return codeAgentSteer(ctx, aid, m, fromCid);
   const steered = fromCid !== where ? { cid: fromCid, by: m.author! } : null;
   if (steered) await mutate(ctx.slug, (st) => { sys(st, fromCid, `→ ${nameOf(st, m.author)} steered ${a.name} in #${(st.conts[where] as Thread).name}`, { card: { type: "jump", cid: where } }); });
   const clean = m.text.replace(/@\w+/g, "").trim();
@@ -1000,7 +1002,7 @@ export async function makeTryServer() {
 
 
 // ------------------------------------------------------------------ Code Agent (scripted in the demo)
-const isCodeAgent = (s: ServerState, aid: string) => !!s.agents[aid] && /\b(build|code)/.test(s.agents[aid].task);
+const isCodeAgent = (s: ServerState, aid: string) => !!s.agents[aid] && /^\W*(build|code|dev)/i.test(s.agents[aid].task);
 const codeAgentOf = (s: ServerState, channelId: string) => Object.values(s.agents).find((a) => a.threadId && (s.conts[a.threadId] as Thread)?.channelId === channelId && isCodeAgent(s, a.id));
 
 /** Reads the team's drafts against the repo and flags anything that can't be built in time. */
@@ -1035,10 +1037,12 @@ async function codeAgentFirstPass(ctx: Ctx, aid: string, tid: string, i: number,
 /** An approved decision that needs code: the Code Agent picks it up and opens a PR for two approvals. */
 async function maybeShip(ctx: Ctx, approved: Finding[]) {
   const s = (await load(ctx.slug))!.state;
-  if (s.template !== "demo") return;
+  if (s.template !== "demo" && s.template !== "build") return;
+  const hack = s.template === "build";
   for (const f of approved) {
     const t = s.conts[f.tid] as Thread;
-    if (!t || !/pricing/.test(t.task) || f.tag !== "budget" || !/student/i.test(f.text)) continue;
+    if (!t || f.tag !== "budget") continue;
+    if (hack ? !(/business/.test(t.task) && /landing page|waitlist/i.test(f.text)) : !(/pricing/.test(t.task) && /student/i.test(f.text))) continue;
     const code = codeAgentOf(s, f.channelId);
     if (!code?.threadId) continue;
     const already = Object.values(s.conts).some((c) => c.messages.some((m) => m.card?.type === "code" && m.card.fid === f.id));
@@ -1047,8 +1051,10 @@ async function maybeShip(ctx: Ctx, approved: Finding[]) {
     await mutate(ctx.slug, (st) => { sys(st, f.tid, `→ ${code.name} picked this up in ↳ ${(st.conts[code.threadId!] as Thread).name}`, { card: { type: "jump", cid: code.threadId } }); });
     ctx.bg(agentSay(ctx, code.id, code.threadId, async () => {
       const card: PRCard = {
-        type: "code", fid: f.id, ...PR_FIXTURE,
-        summary: `Picked up the approved decision "${f.text}${f.amount ? `, ${money(f.amount, ch.caps.currency)}` : ""}". Students with a .edu.hk email now see the student price at checkout, and the signup page says so.`,
+        type: "code", fid: f.id, ...(hack ? BUILD_PR_FIXTURE : PR_FIXTURE),
+        summary: hack
+          ? `Picked up the approved decision "${f.text}${f.amount ? `, ${money(f.amount, ch.caps.currency)}` : ""}". The landing page now pitches Synapsis and saves waitlist sign-ups, so the ads have somewhere to send people.`
+          : `Picked up the approved decision "${f.text}${f.amount ? `, ${money(f.amount, ch.caps.currency)}` : ""}". Students with a .edu.hk email now see the student price at checkout, and the signup page says so.`,
         approvals: { copy: null, code: null }, state: "open",
       };
       return { text: card.summary, card };
@@ -1087,19 +1093,20 @@ async function codeAgentSteer(ctx: Ctx, aid: string, m: Msg, fromCid: string) {
   const where = a.threadId!;
   const steered = fromCid !== where ? { cid: fromCid, by: m.author! } : null;
   if (steered) await mutate(ctx.slug, (st) => { sys(st, fromCid, `→ ${nameOf(st, m.author)} steered ${a.name} in #${(st.conts[where] as Thread).name}`, { card: { type: "jump", cid: where } }); });
-  const quoted = m.text.match(/["“']([^"”']{3,80})["”']/)?.[1] || m.text.replace(/@\w+/g, "").match(/\bsay\s+(.{3,80})$/i)?.[1]?.trim();
+  const quoted = m.text.match(/["“]([^"”]{3,80})["”]/)?.[1] || m.text.match(/'([^']{3,80})'/)?.[1] || m.text.replace(/@\w+/g, "").match(/\bsay\s+(.{3,80})$/i)?.[1]?.trim();
   return agentSay(ctx, aid, where, async () => {
     const st = (await load(ctx.slug))!.state;
     const open = st.conts[where].messages.map((x) => x.card).find((c) => c?.type === "code" && c.state === "open") as PRCard | undefined;
     if (!open || !quoted) return { text: open ? "Tell me the exact words in quotes and I'll update the page." : "Nothing to change yet. I'll pick up the next approved decision that needs code." };
     return {
-      text: `Updated the signup page to say “${quoted}”. Preview is on PR #${open.pr}; the copy needs a fresh look.`,
+      text: `Updated the page to say “${quoted}”. Preview is on PR #${open.pr}; the copy needs a fresh look.`,
       after: (s: ServerState) => {
         const c = s.conts[where].messages.map((x) => x.card).find((x) => x?.type === "code" && x.state === "open") as PRCard | undefined;
         if (!c) return;
         c.preview = { ...c.preview, sub: quoted };
         c.approvals.copy = null;
-        c.steps = [...c.steps.filter((x) => x.file !== "app/signup/page.tsx"), { op: "edit", file: "app/signup/page.tsx", add: 14, del: 5 }];
+        const page = c.steps.find((x) => x.op === "edit" && /page\.tsx$/.test(x.file))?.file || "app/page.tsx";
+        c.steps = [...c.steps.filter((x) => !(x.op === "edit" && x.file === page)), { op: "edit", file: page, add: 14, del: 5 }];
       },
     };
   }, { replyTo: m.id, steeredFrom: steered }, 1100);

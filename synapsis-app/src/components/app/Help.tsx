@@ -41,6 +41,11 @@ const GUIDES: Guide[] = [
     go: (ui) => ui.go("home"), goLabel: "Go to Home",
   },
   {
+    id: "code", title: "Watch the Code Agent ship a decision",
+    what: "When the team approves something that needs code, the build agent opens a pull request: a preview for the copy, the steps and tests for the code.",
+    steps: ["In a hackathon team, keep business-model in the budget conflict: that approves the waitlist landing page.", "Open ↳ build: PR #7 appears. Click the steps line to see the files and the test run.", "Type @Code make the headline say \"Your words here\": the preview updates.", "The channel owner approves copy & look; the build owner approves the code. Then it merges."],
+  },
+  {
     id: "home", title: "Decide one thing at a time on Home",
     what: "Home shows the decisions waiting on you, biggest first, with what the AI suggests (keep or reject) and why.",
     steps: ["Click Home in the sidebar.", "Enter approves, Edit changes the wording, Reject drops it, L saves it for later.", "Approved decisions become memory that every agent reads."],

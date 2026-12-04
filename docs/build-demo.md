@@ -78,6 +78,16 @@ A **Budget conflict** card appears in `#hackathon` and on **Home**.
 
 **Split view:** open `↳ pitch-deck` → **Side by side** in the top bar. `#hackathon` stays open on the left while you watch the Pitch agent re-plan on the right. (You can also hover any sub-thread in the sidebar → the split icon.) Close it with ×.
 
+## 6b. The Code Agent ships it (code blocks)
+
+Keeping **business-model** approves the HK$3,000 landing page and ads. The Code Agent in `↳ build` picks it up by itself:
+1. A **→ Code Agent picked this up** line appears in business-model. Click it to jump to `↳ build`.
+2. The **PR #7 · Waitlist landing page** card shows a summary, a preview of the page, and **Read 4 files · edited 3 · ran tests · passed**. Click that line to open the code steps (files and lines changed, test run).
+3. **Plain-words change:** Lia types `@Code make the headline say "Your team's decisions, in one place"`. The preview updates, and the copy approval resets.
+4. **Two approvals:** Lia clicks **Approve copy & look** (she owns the channel), and Utku clicks **Code** (he owns build). When both are in, it shows **PR #7 merged**, and the decision in Memory shows *shipped*.
+
+> "Non-developers approve what it says and looks like; the developer approves the code. Same card, one flow."
+
 ## 7. Business model
 
 Open `↳ business-model` and ask:
