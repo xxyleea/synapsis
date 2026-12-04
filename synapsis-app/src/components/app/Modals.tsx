@@ -278,6 +278,9 @@ export function ExportModal() {
 }
 
 // ------------------------------------------------------------------ settings
+/** Models some keys can use that aicodewith.ai's public list leaves out. */
+const EXTRA_MODELS = ["deepseek-v4-flash"];
+
 export function SettingsModal() {
   const ui = useUI();
   const { S, me } = ui;
@@ -287,7 +290,7 @@ export function SettingsModal() {
   const runTest = async () => {
     setTest({ busy: true });
     const r = await ui.api("testKey");
-    if (r.ok) setTest({ works: !!r.works, model: String(r.model), error: (r.callError as string) || null, models: (r.models as string[]) || [], listError: (r.listError as string) || null });
+    if (r.ok) setTest({ works: !!r.works, model: String(r.model), error: (r.callError as string) || null, models: [...new Set([...EXTRA_MODELS, ...((r.models as string[]) || [])])].sort(), listError: (r.listError as string) || null });
     else setTest(null);
   };
   const [ag, setAg] = useState({ name: "", task: "", model: "", instructions: "", replyMode: "mention" });
