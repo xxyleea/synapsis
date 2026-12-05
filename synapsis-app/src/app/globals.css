@@ -620,3 +620,11 @@ html[data-font="mono"] body{font-size:13px}
 @container top (max-width:640px){.top .d,.top .prog .bar{display:none}}
 @container top (max-width:480px){.top .prog{display:none}}
 @container top (max-width:380px){.top .tok>span:not(.ld){display:none}.top .tok{padding:0 10px}}
+
+/* Narrow chat panes (side by side, or panels open on a small screen): choice and conflict cards stack instead of squeezing to one word a line */
+.feed{container:feed / inline-size}
+.splitv .feed{padding:16px 16px 8px}
+@container feed (max-width:560px){
+  .tiles,.mini{grid-template-columns:1fr;gap:8px}
+  .vs{grid-template-columns:1fr;gap:6px}.vs .x{justify-self:center}
+}
