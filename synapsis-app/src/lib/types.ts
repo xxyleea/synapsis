@@ -110,6 +110,8 @@ export interface Finding {
   pin?: boolean;
   /** A choice card that was answered: the picked option is now the decision. */
   chosen?: boolean;
+  /** The option picked on a choice card, as written. */
+  picked?: string;
   createdAt: number;
 }
 

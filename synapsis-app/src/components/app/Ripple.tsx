@@ -6,7 +6,7 @@ import { kmoney, nameOf } from "@/lib/decisions";
 import { Avatar, Typing, useUI } from "./ui";
 
 const SHOW_MS = 22_000;
-const shortOf = (d: Finding) => { const t = d.chosen ? d.text.replace(/^.*?:\s*/, "") : d.text; return t.length > 80 ? t.slice(0, 78).replace(/\s+\S*$/, "") + "…" : t; };
+const shortOf = (d: Finding) => { const t = d.picked || (d.chosen ? d.text.replace(/^.*?:\s*/, "") : d.text); return t.length > 80 ? t.slice(0, 78).replace(/\s+\S*$/, "") + "…" : t; };
 
 export function Ripple() {
   const { S, go } = useUI();

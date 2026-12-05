@@ -614,7 +614,7 @@ function ripplePlan(s: ServerState, d: Finding) {
 
 /** A decision as people say it: the picked option for a choice card, otherwise its text, trimmed. */
 function shortDecision(d: Finding) {
-  const t = d.chosen ? d.text.replace(/^.*?:\s*/, "") : d.text;
+  const t = d.picked || (d.chosen ? d.text.replace(/^.*?:\s*/, "") : d.text);
   return t.length > 80 ? t.slice(0, 78).replace(/\s+\S*$/, "") + "…" : t;
 }
 
@@ -656,6 +656,9 @@ async function rippleAgent(ctx: Ctx, aid: string, did: string, scripted: boolean
   let reply = "";
   const changes: Change[] = [];
   let add: FindingIn[] = [];
+  // Show the agent writing in its own thread while it rewrites (agentSay clears it when it posts).
+  const tid = a.threadId;
+  await mutate(ctx.slug, (st) => { (st.typing[tid] ||= []).includes(aid) || st.typing[tid].push(aid); });
   if (scripted) {
     const key = Object.keys(AUDIENCE_RIPPLE).find((k) => a.task.includes(k))!;
     const sc = AUDIENCE_RIPPLE[key];
@@ -664,7 +667,7 @@ async function rippleAgent(ctx: Ctx, aid: string, did: string, scripted: boolean
     add = (sc.add || []).map((x) => ({ ...x }));
   } else {
     const ch = s.conts[d.channelId] as Channel;
-    const raw = await callModel(ctx, a, agentSystem(s, a), `${by} just approved a team decision: "${d.text}". Your open drafts:\n${open.map((f) => `${f.id}: ${f.text}${f.amount ? ` (${money(f.amount, ch.caps.currency)})` : ""}`).join("\n")}\nRewrite only the drafts this decision changes, so they follow it exactly. Reply ONLY with JSON {"reply":"one short sentence on what you changed","changes":[{"id":"draft id","text":"revised, one sentence under 25 words","amount": number or null}]}. If nothing changes, return "changes":[].`, 500);
+    const raw = await callModel(ctx, a, agentSystem(s, a), `${by} just approved a team decision: "${d.text}". Your open drafts:\n${open.map((f) => `${f.id}: ${f.text}${f.amount ? ` (${money(f.amount, ch.caps.currency)})` : ""}`).join("\n")}\nRewrite only the drafts this decision changes, so they follow it exactly. Reply ONLY with JSON {"reply":"one short sentence on what you changed, in plain words, never a draft id","changes":[{"id":"draft id","text":"revised, one sentence under 25 words","amount": number or null}]}. If nothing changes, return "changes":[].`, 500).catch(() => "");
     const j = parseJSON<{ reply?: string; changes?: { id?: string; text?: string; amount?: number | null }[] }>(raw);
     reply = String(j?.reply || "");
     for (const c of j?.changes || []) {
@@ -683,7 +686,7 @@ async function rippleAgent(ctx: Ctx, aid: string, did: string, scripted: boolean
     if (rows.every((r) => r.state !== "revising") && n) sys(st, d1.tid, `${nameOf(st, d1.decidedBy)} approved this. ${n} agent${n > 1 ? "s" : ""} updated ${n > 1 ? "their" : "its"} work to match: ${rows.filter((r) => r.state === "updated").map((r) => "↳ " + (st.conts[r.tid] as Thread).name).join(", ")}.`);
   };
   if (!changes.length && !add.length) {
-    await mutate(ctx.slug, (st) => setRow(st, "unchanged", []));
+    await mutate(ctx.slug, (st) => { st.typing[tid] = (st.typing[tid] || []).filter((x) => x !== aid); setRow(st, "unchanged", []); });
     return;
   }
   const findings: FindingIn[] = [...changes.map((c) => ({ kind: "Recommendation", text: c.text, tag: c.tag, amount: c.amount })), ...add];
@@ -870,6 +873,7 @@ async function chooseOption(ctx: Ctx, me: string, fid: string, i: number) {
     f.text = `${f.text.replace(/[?:.\s]+$/, "")}: ${o}`.slice(0, 240);
     delete f.options;
     f.chosen = true;
+    f.picked = o;
     f.suggest = null;
     return { ok: true };
   });
