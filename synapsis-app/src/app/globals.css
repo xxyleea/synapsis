@@ -597,3 +597,26 @@ button.tw:hover{color:var(--tx);background:var(--hi)}
 /* accounts */
 .acct { margin-top: 16px; font-size: 13px; color: var(--mut, #a0a0a8); }
 .acct .lnk { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; }
+
+/* font picker (Settings): Default / Serif / Mono, like Notion */
+:root{--serif:var(--font-serif),"Source Serif 4",Georgia,serif}
+html[data-font="serif"]{--sans:var(--serif)}
+html[data-font="mono"]{--sans:var(--mono)}
+html[data-font="mono"] body{font-size:13px}
+.fontpick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.fontpick button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 6px 10px;border-radius:10px;border:1px solid var(--line);color:var(--mut);transition:border-color .15s,background .15s}
+.fontpick button:hover{background:var(--neu)}
+.fontpick button.on{border-color:var(--accL);background:var(--accS);color:var(--tx)}
+.fontpick .ag{font-size:26px;line-height:1.1;color:var(--tx)}
+.fontpick .ag-default{font-family:var(--font-inter),Inter,system-ui,sans-serif;font-weight:600}
+.fontpick .ag-serif{font-family:var(--serif);font-weight:600}
+.fontpick .ag-mono{font-family:var(--mono);font-weight:600;font-size:23px}
+.fontpick .nm{font-size:12px}
+
+/* top bar: shrink by the width it actually has (side panel open, side by side), not the window's */
+.top{container:top / inline-size}
+.top .n{min-width:0;overflow:hidden;text-overflow:ellipsis}
+@container top (max-width:860px){.top .tbtn .lb,.top .tok .mt{display:none}.top .tbtn:not(.icon){width:32px;padding:0;justify-content:center}}
+@container top (max-width:640px){.top .d,.top .prog .bar{display:none}}
+@container top (max-width:480px){.top .prog{display:none}}
+@container top (max-width:380px){.top .tok>span:not(.ld){display:none}.top .tok{padding:0 10px}}

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { FontPicker } from "./FontPicker";
 import type { Channel, Finding, PublicState, Thread } from "@/lib/types";
 import { approvedBudget, chanOf, isMine, modelFor, money, nameOf, threadsOf, titleOf, where } from "@/lib/decisions";
 import { KindChip } from "./DecisionCard";
@@ -299,8 +300,14 @@ export function SettingsModal() {
       <div className="mut">{S.name} · {S.mode.storage === "supabase" ? "saved in Supabase" : "local mode (resets when the server restarts)"} · agents {S.mode.ai === "live" ? "live" : "scripted"}</div>
 
       <div className="card2">
+        <h4>Font</h4>
+        <div className="mut" style={{ fontSize: 13 }}>How Synapsis reads on this device. Code and numbers stay in mono.</div>
+        <FontPicker />
+      </div>
+
+      <div className="card2">
         <h4>Invite your team</h4>
-        <div className="mut" style={{ fontSize: 13 }}>Anyone with the link picks a name and joins. No accounts.</div>
+        <div className="mut" style={{ fontSize: 13 }}>Anyone with the link picks a name and joins. Sign in with email to keep your seat on any device.</div>
         <div className="rowf" style={{ marginTop: 10 }}>
           <input className="inp" readOnly value={link} onFocus={(e) => e.target.select()} aria-label="Invite link" />
           <button className="btn ghost" onClick={() => { navigator.clipboard?.writeText(link); ui.toast("Invite link copied.", "info"); }}>Copy</button>
