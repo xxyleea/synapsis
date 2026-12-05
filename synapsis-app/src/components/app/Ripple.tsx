@@ -6,6 +6,7 @@ import { kmoney, nameOf } from "@/lib/decisions";
 import { Avatar, Typing, useUI } from "./ui";
 
 const SHOW_MS = 22_000;
+const shortOf = (d: Finding) => { const t = d.chosen ? d.text.replace(/^.*?:\s*/, "") : d.text; return t.length > 80 ? t.slice(0, 78).replace(/\s+\S*$/, "") + "…" : t; };
 
 export function Ripple() {
   const { S, go } = useUI();
@@ -19,7 +20,8 @@ export function Ripple() {
   const working = d.ripple.rows.some((r) => r.state === "revising");
   if (!working && now - d.ripple.at > SHOW_MS) return null;
   const updated = d.ripple.rows.filter((r) => r.state === "updated").length;
-  const short = d.text.replace(/^.*?:\s*/, "");
+  if (!working && !updated) return null; // nobody had anything to change: say nothing
+  const short = shortOf(d);
   const ch = S.conts[d.channelId] as Channel | undefined;
   const cap = ch?.caps.budget;
   const planned = Object.values(S.findings).filter((f) => f.channelId === d.channelId && f.tag === "budget" && ["approved", "draft", "skipped"].includes(f.status)).reduce((a, f) => a + (f.amount || 0), 0);
@@ -57,5 +59,5 @@ export function BecauseLine({ f, big }: { f: Finding; big?: boolean }) {
   const { S } = useUI();
   const d = f.because ? S.findings[f.because] : null;
   if (!d) return null;
-  return <div className={big ? "sg because" : "s because"}>Updated for “{d.text.replace(/^.*?:\s*/, "")}”, approved by {nameOf(S, d.decidedBy)}</div>;
+  return <div className={big ? "sg because" : "s because"}>Updated for “{shortOf(d)}”, approved by {nameOf(S, d.decidedBy)}</div>;
 }

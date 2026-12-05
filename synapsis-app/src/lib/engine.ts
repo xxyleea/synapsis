@@ -597,15 +597,30 @@ async function postAudienceChoice(ctx: Ctx) {
 /** Decisions that reshape other threads: an answered choice card, or a demo decision with a script. */
 function ripplePlan(s: ServerState, d: Finding) {
   const scripted = s.template === "demo" && d.tag === "audience" && /HKU first/i.test(d.text);
-  if (!scripted && !(d.chosen && s.usage.calls < CALL_CAP)) return null;
+  // Live ripples need a model: a key a member saved here, or the server's. The scripted demo keeps its own fixed flow,
+  // and budget approvals already have their own re-plan.
+  const live = !scripted && s.template !== "demo" && d.tag !== "budget" && canCallModel(s);
+  if (!scripted && !live) return null;
+  const busy = new Set(Object.values(s.findings).flatMap((f) => (f.ripple?.rows || []).filter((r) => r.state === "revising").map((r) => r.aid)));
   const agents = Object.values(s.agents).filter((a) => {
-    if (!a.threadId || a.builtin) return false;
+    if (!a.threadId || a.builtin || busy.has(a.id)) return false;
     const t = s.conts[a.threadId] as Thread | undefined;
     if (!t || t.channelId !== d.channelId || t.merged) return false;
     if (scripted) return Object.keys(AUDIENCE_RIPPLE).some((k) => a.task.includes(k));
-    return Object.values(s.findings).some((f) => f.author === a.id && f.id !== d.id && ["draft", "skipped"].includes(f.status));
+    return Object.values(s.findings).some((f) => f.author === a.id && f.id !== d.id && ["draft", "skipped"].includes(f.status) && !f.options);
   });
   return agents.length ? { scripted, agents: agents.slice(0, 4) } : null;
+}
+
+/** A decision as people say it: the picked option for a choice card, otherwise its text, trimmed. */
+function shortDecision(d: Finding) {
+  const t = d.chosen ? d.text.replace(/^.*?:\s*/, "") : d.text;
+  return t.length > 80 ? t.slice(0, 78).replace(/\s+\S*$/, "") + "…" : t;
+}
+
+/** Whether an agent here could reach a model right now (mirrors callModel's key choice). */
+function canCallModel(s: ServerState) {
+  return s.usage.calls < CALL_CAP && (hasServerKey || Object.values(s.secrets || {}).some(Boolean));
 }
 
 /** Start the ripple for each newly approved decision. Returns the agents it set working. */
@@ -617,7 +632,6 @@ async function rippleFrom(ctx: Ctx, approved: Finding[]): Promise<Set<string>> {
       const p = d && !d.ripple ? ripplePlan(s, d) : null;
       if (!d || !p) return null;
       d.ripple = { at: Date.now(), by: d.decidedBy || "", rows: p.agents.map((a) => ({ aid: a.id, tid: a.threadId!, state: "revising" as const, fids: [] })) };
-      sys(s, d.tid, `${nameOf(s, d.decidedBy)} approved this. ${p.agents.length} agent${p.agents.length > 1 ? "s are" : " is"} updating ${p.agents.length > 1 ? "their" : "its"} work to match.`);
       return { scripted: p.scripted, ids: p.agents.map((a) => a.id) };
     });
     if (!plan) continue;
@@ -636,7 +650,7 @@ async function rippleAgent(ctx: Ctx, aid: string, did: string, scripted: boolean
   const d = s.findings[did];
   if (!a?.threadId || !d) return;
   const by = nameOf(s, d.decidedBy);
-  const short = d.text.replace(/^.*?:\s*/, "");
+  const short = shortDecision(d);
   const open = Object.values(s.findings).filter((f) => f.author === aid && f.id !== did && ["draft", "skipped"].includes(f.status));
   type Change = { id: string; text: string; tag: string | null; amount: number | null };
   let reply = "";
@@ -659,8 +673,14 @@ async function rippleAgent(ctx: Ctx, aid: string, did: string, scripted: boolean
     }
   }
   const setRow = (st: ServerState, state: "updated" | "unchanged", fids: string[]) => {
-    const row = st.findings[did]?.ripple?.rows.find((r) => r.aid === aid);
-    if (row) { row.state = state; row.fids = fids; }
+    const d1 = st.findings[did];
+    const row = d1?.ripple?.rows.find((r) => r.aid === aid);
+    if (!d1?.ripple || !row) return;
+    row.state = state; row.fids = fids;
+    // Once every agent has answered, say so on the decision's thread (only if something changed).
+    const rows = d1.ripple.rows;
+    const n = rows.filter((r) => r.state === "updated").length;
+    if (rows.every((r) => r.state !== "revising") && n) sys(st, d1.tid, `${nameOf(st, d1.decidedBy)} approved this. ${n} agent${n > 1 ? "s" : ""} updated ${n > 1 ? "their" : "its"} work to match: ${rows.filter((r) => r.state === "updated").map((r) => "↳ " + (st.conts[r.tid] as Thread).name).join(", ")}.`);
   };
   if (!changes.length && !add.length) {
     await mutate(ctx.slug, (st) => setRow(st, "unchanged", []));
