@@ -161,7 +161,7 @@ export function HelpPanel({ onClose }: { onClose: () => void }) {
                   <p>{g.what}</p>
                   <ol>{g.steps.map((s, j) => <li key={j}>{s}</li>)}</ol>
                   <div className="ha">
-                    {g.go && <button className="btn sm" onClick={() => g.go!(ui)}>{g.goLabel}</button>}
+                    {g.go && <button className="btn sm" onClick={() => { g.go!(ui); if (window.matchMedia("(max-width:760px)").matches) onClose(); }}>{g.goLabel}</button>}
                     <button className="btn ghost sm" onClick={() => { tick(g.id); if (!ok) setOpen(list[i + 1]?.id || null); }}>{ok ? "Mark not done" : "Done, next"}</button>
                   </div>
                 </div>

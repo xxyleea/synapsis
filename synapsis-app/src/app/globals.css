@@ -548,8 +548,6 @@ button.tw:hover{color:var(--tx);background:var(--hi)}
   .big1{flex-wrap:wrap}.big1 .a{margin-left:42px;font-size:16px}
   .fa,.acts{flex-wrap:wrap}
   .helpb{display:none}
-  .helpp{bottom:calc(76px + env(safe-area-inset-bottom))!important}
-  .app.inchat .helpp{bottom:12px!important}
   .toast{bottom:calc(84px + env(safe-area-inset-bottom));max-width:92vw}
   .app.inchat ~ .toast{bottom:84px}
   .ripple{left:8px;right:8px;width:auto;bottom:calc(76px + env(safe-area-inset-bottom));background:rgba(29,29,33,.97)}
@@ -564,5 +562,34 @@ button.tw:hover{color:var(--tx);background:var(--hi)}
   /* dialogs become bottom sheets */
   .ov{place-items:end stretch;z-index:40}
   .mx,.mx.narrow{width:100%;max-height:88dvh;border-radius:20px 20px 0 0;padding:22px 18px calc(22px + env(safe-area-inset-bottom));animation:sheet .26s cubic-bezier(.2,.8,.2,1)}
+  /* phone scale: denser type and padding, like a native chat app */
+  .home{padding:14px 14px calc(84px + env(safe-area-inset-bottom))}
+  .home h1{font-size:20px}
+  .home .hd .mut{font-size:13px}
+  .focus{margin-top:14px;padding:16px;border-radius:16px}
+  .focus .ft{font-size:12px;gap:8px}
+  .focus h2{font-size:17px;margin:8px 0 2px;line-height:1.3}
+  .focus .sub2{font-size:13px}
+  .big1{margin:12px 0 4px;padding:12px;gap:10px;border-radius:12px}
+  .big1>div{font-size:14.5px!important;line-height:1.4}
+  .big1 .a{margin-left:34px;font-size:14px}
+  .big1 .av,.big1 .av.lg{width:26px;height:26px;font-size:11px;flex:none}
+  .sg{font-size:12px}
+  .fa{gap:14px;margin-top:14px}
+  .btn.lg{padding:10px 16px;font-size:14px;border-radius:10px}
+  .tile{padding:12px;border-radius:12px}.tile .t{font-size:14px!important;margin:6px 0 8px}.tile .a{font-size:16px}
+  .vs{grid-template-columns:1fr;gap:6px}.vs .x{justify-self:center}.vs .opt .t{font-size:13.5px}
+  .it{padding:9px 10px;font-size:14px}.it.sub{padding-left:26px;font-size:13.5px}
+  .top{height:48px}.top .n{font-size:15px}
+  .tbtn{height:34px;min-width:34px}.tbtn.icon{width:34px}
+  .mtabs{padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+  .mtabs button{gap:2px;padding:5px 0 3px;font-size:10.5px}
+  .mtabs button svg{width:22px;height:22px}
+  .side,.rp{bottom:calc(56px + env(safe-area-inset-bottom))!important}
+  /* Help is its own tab page, not a pop-up */
+  .helpp,.app.inchat .helpp{position:fixed;inset:0 0 calc(56px + env(safe-area-inset-bottom)) 0!important;width:auto;max-height:none;border-radius:0;box-shadow:none;z-index:26;background:var(--bg);animation:none}
+  .helpp .hh{padding:14px 16px 8px}
+  .helpp .hh .tbtn{display:none}
+  .helpp .ht{font-size:14px;padding:11px 10px}
 }
 @keyframes sheet{from{transform:translateY(40px);opacity:0}}

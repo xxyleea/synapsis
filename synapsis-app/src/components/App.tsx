@@ -46,6 +46,9 @@ function Toast({ t }: { t: ToastT }) {
   );
 }
 
+/** On phones Help is a tab page: going anywhere else (a chat, a list) hides it. */
+const phone = () => typeof window !== "undefined" && window.matchMedia("(max-width:760px)").matches;
+
 export default function App({ slug }: { slug: string }) {
   const [S, setS] = useState<PublicState | null>(null);
   const [me, setMe] = useState<string | null>(null);
@@ -58,7 +61,7 @@ export default function App({ slug }: { slug: string }) {
   const [sideRaw, setSide] = useState<string | null>(null);
   // First visit to a server: open the guide once (localStorage is only readable after mount).
   // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { if (!S?.slug || !me) return; const k = `synapsis.helpseen.${S.slug}`; if (!localStorage.getItem(k)) { localStorage.setItem(k, "1"); setHelp(true); } }, [S?.slug, me]);
+  useEffect(() => { if (!S?.slug || !me) return; const k = `synapsis.helpseen.${S.slug}`; if (!localStorage.getItem(k)) { localStorage.setItem(k, "1"); if (!window.matchMedia("(max-width:760px)").matches) setHelp(true); } }, [S?.slug, me]);
   const [sel, setSelMap] = useState<Record<string, number>>({});
   const [pick, setPick] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("members");
@@ -177,6 +180,7 @@ export default function App({ slug }: { slug: string }) {
     setView(v);
     setPick(null);
     setShowSide(false);
+    if (phone()) setHelp(false);
     window.history.replaceState(null, "", v === "home" ? window.location.pathname + window.location.search : `#${encodeURIComponent(v)}`);
   }, []);
 
@@ -250,19 +254,19 @@ export default function App({ slug }: { slug: string }) {
       <Modals modal={modal} />
       {help ? <HelpPanel onClose={() => setHelp(false)} /> : <HelpButton onOpen={() => setHelp(true)} />}
       {/* Phones: a tab bar on the top-level screens, like Slack and Discord. Inside a chat it hides and the header has a back button. */}
-      {(v === "home" || showSide || showRight) && (
+      {(v === "home" || showSide || showRight || help) && (
         <nav className="mtabs" aria-label="Sections">
-          <button className={v === "home" && !showSide && !showRight ? "on" : ""} onClick={() => { setShowSide(false); setShowRight(false); go("home"); }}>
+          <button className={v === "home" && !showSide && !showRight && !help ? "on" : ""} onClick={() => { setHelp(false); setShowSide(false); setShowRight(false); go("home"); }}>
             <svg viewBox="0 0 24 24" aria-hidden><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" /></svg>Home
             {items.filter((i) => isMine(i, me) && !i.later).length > 0 && <i>{items.filter((i) => isMine(i, me) && !i.later).length}</i>}
           </button>
-          <button className={showSide ? "on" : ""} onClick={() => { setShowRight(false); setShowSide(true); }}>
+          <button className={showSide && !help ? "on" : ""} onClick={() => { setHelp(false); setShowRight(false); setShowSide(true); }}>
             <svg viewBox="0 0 24 24" aria-hidden><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H10l-4 3v-3H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /></svg>Chats
           </button>
-          <button className={showRight ? "on" : ""} onClick={() => { setShowSide(false); setShowRight(true); }}>
+          <button className={showRight && !help ? "on" : ""} onClick={() => { setHelp(false); setShowSide(false); setShowRight(true); }}>
             <svg viewBox="0 0 24 24" aria-hidden><circle cx="9" cy="9" r="3.2" /><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6" /><circle cx="17" cy="9.5" r="2.4" /><path d="M16 14.6c2.3.1 3.9 1.5 4.5 4.4" /></svg>Team
           </button>
-          <button onClick={() => setHelp(true)}>
+          <button className={help ? "on" : ""} onClick={() => setHelp(true)}>
             <svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="8.5" /><path d="M9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4" /><circle cx="12" cy="16.9" r=".4" /></svg>Help
           </button>
         </nav>
