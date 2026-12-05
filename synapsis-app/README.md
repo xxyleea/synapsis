@@ -2,6 +2,10 @@
 
 Fire together. Wire together. One live room where people and AI agents work side by side, and every approved decision becomes memory the whole team and every agent share.
 
+**Approve once. Every agent updates.** In `/try`, the Growth Agent asks which campus to launch at first. Pick "HKU first" and the Growth, Pricing and Code agents each rewrite their own drafts within seconds, each saying whose approval it followed, and the budget conflict clears itself. Nobody copies anything between chats.
+
+![One approval, every agent updates](docs/ripple.gif)
+
 ## Run it (no keys needed)
 
 ```

@@ -7,7 +7,7 @@
 <meta name="description" content="Agents draft, people approve with one click, and every agent builds on that approved memory, with the source and the approver on each decision.">
 <meta property="og:title" content="Synapsis">
 <meta property="og:description" content="Where a small team's AI work becomes approved decisions.">
-<meta property="og:image" content="media/story.jpg">
+<meta property="og:image" content="media/ripple.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
@@ -28,7 +28,33 @@
     <h1>AI is still single-player.<br>We make it multiplayer.</h1>
     <p class="lead">Your team and its agents in one live room. Agents draft, people approve, and every agent builds on what the team agreed.</p>
     <a class="btn" href="https://synapsis-1xom.onrender.com/try">Try the live demo</a>
-    <p class="note">No sign-up, no API key. Opens your own demo room.</p>
+    <p class="note">No sign-up, no API key. Opens your own demo room. <a href="#aha">Or try one click here ↓</a></p>
+  </section>
+
+  <section class="aha wrap" id="aha">
+    <h2 class="sec">Approve once. Every agent updates.</h2>
+    <p class="sub">You're Lia. Three agents are drafting the campus launch. Make one call.</p>
+    <div class="room">
+      <div class="ask glass">
+        <span class="k">Growth Agent needs a choice</span>
+        <h3>Which campus do we launch at first?</h3>
+        <div class="opts">
+          <button class="btn" data-pick="hku">HKU first, the others in week 3</button>
+          <button class="btn ghost" data-pick="all">All three at once</button>
+        </div>
+        <div class="meter" aria-live="polite">
+          <div class="bar2"><span></span></div>
+          <p class="mtx"></p>
+        </div>
+        <button class="again" hidden>Play again</button>
+      </div>
+      <ol class="agents">
+        <li class="glass" data-a="growth"><div class="ah"><i>G</i><b>Growth Agent</b><span>↳ growth</span><em></em></div><p class="was"></p><p class="now">Campus ambassadors at HKU, CUHK and HKUST</p><span class="amt">HK$35k</span><p class="stamp"></p></li>
+        <li class="glass" data-a="pricing"><div class="ah"><i>P</i><b>Pricing Agent</b><span>↳ pricing</span><em></em></div><p class="was"></p><p class="now">50% off the first month for all new users</p><span class="amt">HK$25k</span><p class="stamp"></p></li>
+        <li class="glass" data-a="code"><div class="ah"><i>C</i><b>Code Agent</b><span>↳ build</span><em></em></div><p class="was"></p><p class="now">Sign-up open to every student email</p><span class="amt">no cost</span><p class="stamp"></p></li>
+      </ol>
+    </div>
+    <p class="after">Nobody copied anything between chats. <a href="https://synapsis-1xom.onrender.com/try">Now do it with your own team →</a><br><a class="clip" href="media/ripple.mp4">Or watch it in the real app, 17 seconds</a></p>
   </section>
 
   <section class="videos wrap">
@@ -37,14 +63,14 @@
         <video src="media/story.mp4" poster="media/story.jpg" preload="none" playsinline></video>
         <button class="play" aria-label="Play the story"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg></button>
       </div>
-      <figcaption><h2>The story</h2><p>A made-up hackathon team builds Synapsis with Synapsis. 85 seconds.</p></figcaption>
+      <figcaption><h2>The story</h2><p>One click, then a made-up hackathon team builds Synapsis with Synapsis. 99 seconds.</p></figcaption>
     </figure>
     <figure class="vid glass">
       <div class="frame">
         <video src="media/features.mp4" poster="media/features.jpg" preload="none" playsinline></video>
         <button class="play" aria-label="Play the feature tour"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg></button>
       </div>
-      <figcaption><h2>The features</h2><p>Eleven features, one after another. 73 seconds.</p></figcaption>
+      <figcaption><h2>The features</h2><p>The ripple, then eleven more features. 84 seconds.</p></figcaption>
     </figure>
   </section>
 
@@ -78,6 +104,38 @@
 <footer class="wrap foot">Synapsis · built with Synapsis</footer>
 
 <script>
+const A={hku:{
+  growth:["Campus ambassadors at HKU first; add CUHK and HKUST in week 3","HK$20k"],
+  pricing:["50% off the first month for HKU students, verified by @connect.hku.hk email","HK$12k"],
+  code:["Sign-up accepts @connect.hku.hk emails at launch; other campuses switch on in week 3","no cost"]},
+  all:null};
+const room=document.querySelector('.room'),meter=room.querySelector('.meter'),again=room.querySelector('.again');
+const initial=[...room.querySelectorAll('.agents li')].map(li=>[li.querySelector('.now').textContent,li.querySelector('.amt').textContent]);
+function setMeter(k,cls,msg){meter.querySelector('span').style.width=Math.min(100,k/50*100)+'%';meter.className='meter '+cls;meter.querySelector('.mtx').innerHTML=msg}
+function reset(){room.classList.remove('done');room.querySelectorAll('[data-pick]').forEach(b=>{b.disabled=false;b.classList.remove('picked')});again.hidden=true;
+  room.querySelectorAll('.agents li').forEach((li,i)=>{li.className='glass';li.querySelector('.now').textContent=initial[i][0];li.querySelector('.amt').textContent=initial[i][1];li.querySelector('.was').textContent='';li.querySelector('.stamp').textContent='';li.querySelector('em').textContent=''});
+  setMeter(60,'over','Plans total <b>HK$60k</b> of a HK$50k budget. Over by HK$10k.')}
+room.querySelectorAll('[data-pick]').forEach(b=>b.addEventListener('click',()=>{
+  const pick=b.dataset.pick,label=b.textContent;
+  if(innerWidth<820)room.querySelector('.agents').scrollIntoView({behavior:'smooth',block:'start'});
+  room.querySelectorAll('[data-pick]').forEach(x=>{x.disabled=true;x.classList.toggle('picked',x===b)});
+  room.querySelectorAll('.agents li').forEach((li,i)=>{
+    const em=li.querySelector('em');
+    setTimeout(()=>{li.classList.add('busy');em.textContent='rewriting…'},150+i*250);
+    setTimeout(()=>{
+      li.classList.remove('busy');const c=A[pick]&&A[pick][li.dataset.a];
+      if(!c){li.classList.add('same');em.textContent='nothing to change';return}
+      li.querySelector('.was').textContent=li.querySelector('.now').textContent;
+      li.querySelector('.now').textContent=c[0];li.querySelector('.amt').textContent=c[1];
+      li.querySelector('.stamp').textContent='Updated for “'+label+'”, approved by you';
+      li.classList.add('upd');em.textContent='updated';
+    },1100+i*550);
+  });
+  setTimeout(()=>{room.classList.add('done');again.hidden=false;
+    pick==='hku'?setMeter(32,'ok','Plans now total <b>HK$32k</b> of HK$50k. The budget conflict cleared itself.'):setMeter(60,'over','Still <b>HK$60k</b> of HK$50k. Synapsis flags the conflict for you to settle.')},2500);
+}));
+again.addEventListener('click',reset);reset();
+
 document.querySelectorAll('.frame').forEach(f=>{
   const v=f.querySelector('video'),b=f.querySelector('.play');
   b.addEventListener('click',()=>{
