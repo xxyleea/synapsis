@@ -1,5 +1,5 @@
 *{box-sizing:border-box;margin:0;padding:0}
-:root{--bg:#101012;--p1:#141417;--p2:#18181b;--card:#1d1d21;--hi:#242429;--line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.12);--tx:#dadade;--mut:#8a8a92;--dim:#616169;--acc:#d98a62;--accS:rgba(217,138,98,.12);--accL:rgba(217,138,98,.4);--ok:#86a892;--okS:rgba(134,168,146,.1);--bad:#cf7c83;--badS:rgba(207,124,131,.11);--neu:rgba(255,255,255,.05);--sans:var(--font-inter),Inter,system-ui,"Segoe UI Symbol","Apple Symbols",sans-serif;--mono:var(--font-mono),"JetBrains Mono",ui-monospace,monospace;color-scheme:dark}
+:root{--bg:#101012;--p1:#141417;--p2:#18181b;--card:#1d1d21;--hi:#242429;--line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.12);--tx:#dadade;--mut:#8a8a92;--dim:#616169;--acc:#d98a62;--accS:rgba(217,138,98,.12);--accL:rgba(217,138,98,.4);--ok:#86a892;--okS:rgba(134,168,146,.1);--bad:#cf7c83;--badS:rgba(207,124,131,.11);--neu:rgba(255,255,255,.05);--sans:var(--font-inter),Inter,"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,"Segoe UI Symbol","Apple Symbols",sans-serif;--mono:var(--font-mono),"JetBrains Mono",ui-monospace,monospace;color-scheme:dark}
 html,body{height:100%;background:var(--bg);color:var(--tx);font:14px/1.45 var(--sans);-webkit-font-smoothing:antialiased}
 body{overflow:hidden}
 a{color:inherit}
@@ -636,3 +636,11 @@ html[data-font="mono"] body{font-size:13px}
 .sidegrip:focus{outline:none}
 body.resizing{cursor:col-resize;user-select:none}
 @media (max-width:760px){.sidegrip{display:none}}
+
+/* 中文 / EN switch */
+.langt{display:inline-flex;align-items:center;height:32px;padding:3px;border-radius:9px;background:var(--p1);border:1px solid var(--line);gap:2px;cursor:pointer;flex:none}
+.langt:hover{border-color:var(--line2)}
+.langt span{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:24px;padding:0 6px;border-radius:6px;font:600 12px var(--sans);color:var(--dim)}
+.langt span.on{background:var(--hi);color:var(--tx)}
+.jc .langt{position:absolute;top:18px;right:18px}
+.jc{position:relative}

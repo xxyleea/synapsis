@@ -5,6 +5,9 @@ import type { Channel, Thread } from "@/lib/types";
 import { STATUS_LABEL, countFor, nameOf, threadStatus, where } from "@/lib/decisions";
 import { childrenOf, depthOf, descendants, parentOf } from "@/lib/tree";
 import { Avatar, SideIcon, Typing, useUI } from "./ui";
+import { tx } from "@/lib/i18n";
+
+const STATUS_ZH: Record<string, string> = { conflict: "有冲突", waiting: "等待决策", working: "工作中", done: "已完成", idle: "空闲" };
 
 export function Sidebar() {
   const ui = useUI();
@@ -24,7 +27,7 @@ export function Sidebar() {
 
   const copyLink = () => {
     navigator.clipboard?.writeText(`${window.location.origin}/s/${S.slug}`);
-    ui.toast("Invite link copied. Anyone with it can join.", "info");
+    ui.toast(tx("Invite link copied. Anyone with it can join.", "邀请链接已复制。拿到链接的人都能加入。"), "info");
     setMenu(false);
   };
 
@@ -33,7 +36,7 @@ export function Sidebar() {
     const ids = shut.has(cid) ? [cid, ...descendants(S, cid).map((d) => d.id)] : [cid];
     const { mine, total } = ids.reduce((a, id) => { const c = countFor(items, id, me); return { mine: a.mine + c.mine, total: a.total + c.total }; }, { mine: 0, total: 0 });
     if (!total) return null;
-    return <span className={`badge ${mine ? "" : "later"} ${ui.popCid === cid ? "pop" : ""}`} title={mine ? `${mine} decision${mine > 1 ? "s" : ""} need you` : `${total} waiting on a teammate or saved for later`}>{mine || total}</span>;
+    return <span className={`badge ${mine ? "" : "later"} ${ui.popCid === cid ? "pop" : ""}`} title={mine ? tx(`${mine} decision${mine > 1 ? "s" : ""} need you`, `${mine} 项决策等你处理`) : tx(`${total} waiting on a teammate or saved for later`, `${total} 项在等队友或已留待稍后`)}>{mine || total}</span>;
   };
   const row = (cid: string, sub: boolean) => {
     const c = S.conts[cid];
@@ -43,14 +46,14 @@ export function Sidebar() {
     const needsMe = countFor(items, cid, me).mine > 0;
     const typing = (S.typing[cid] || []).length > 0;
     const merged = sub && !!(c as Thread).merged;
-    const right = b || (typing ? <span style={{ marginLeft: "auto" }}><Typing /></span> : merged ? <span className="r">merged</span> : sub ? <span className="r">{nameOf(S, (c as Thread).ownerId)}</span> : null);
+    const right = b || (typing ? <span style={{ marginLeft: "auto" }}><Typing /></span> : merged ? <span className="r">{tx("merged", "已合并")}</span> : sub ? <span className="r">{nameOf(S, (c as Thread).ownerId)}</span> : null);
     return (
       <div key={cid} className="trow" style={{ paddingLeft: depth > 1 ? (depth - 1) * 14 : 0 }}>
       {kids > 0 ? <button className={`tw ${shut.has(cid) ? "" : "open"}`} onClick={() => toggle(cid)} aria-label={shut.has(cid) ? `Show ${kids} under ${c.name}` : `Hide what's under ${c.name}`} aria-expanded={!shut.has(cid)}><Chevron /></button> : <span className="tw" />}
       <button className={`it ${sub ? "sub" : ""} ${merged ? "mergedt" : ""} ${view === cid ? "on" : ""} ${needsMe ? "unread" : ""}`} onClick={() => ui.go(cid)} title={c.type === "thread" ? (c as Thread).task : (c as Channel).goal}>
         {!sub && <span className="h">#</span>}
         {sub && merged && <span className="sdot merged" title="merged into the channel" aria-label="merged" />}
-        {sub && !merged && (() => { const st = threadStatus(S, items, cid); return <span className={`sdot ${st}`} title={STATUS_LABEL[st]} aria-label={STATUS_LABEL[st]} />; })()}
+        {sub && !merged && (() => { const st = threadStatus(S, items, cid); return <span className={`sdot ${st}`} title={tx(STATUS_LABEL[st], STATUS_ZH[st])} aria-label={STATUS_LABEL[st]} />; })()}
         <span className="nm">{sub ? "↳ " : ""}{c.name}</span>
         {kids > 0 && shut.has(cid) && <span className="kids">+{descendants(S, cid).length}</span>}
         {right}
@@ -67,20 +70,20 @@ export function Sidebar() {
     <aside className="side">
       <div style={{ position: "relative" }} ref={menuRef}>
         <button className="srvname" onClick={() => setMenu((v) => !v)} aria-haspopup="menu" aria-expanded={menu}>
-          <span style={{ minWidth: 0 }}>{S.name}<small>{people} {people === 1 ? "person" : "people"} · {agents} agent{agents === 1 ? "" : "s"}</small></span>
+          <span style={{ minWidth: 0 }}>{S.name}<small>{tx(`${people} ${people === 1 ? "person" : "people"} · ${agents} agent${agents === 1 ? "" : "s"}`, `${people} 人 · ${agents} 个智能体`)}</small></span>
           <span className="cv">▾</span>
         </button>
         {menu && (
           <div className="menu" role="menu" style={{ left: 0, top: 54 }}>
-            <button onClick={copyLink}>Copy invite link</button>
-            <button onClick={() => { ui.setModal({ type: "settings" }); setMenu(false); }}>Settings, keys &amp; agents</button>
+            <button onClick={copyLink}>{tx("Copy invite link", "复制邀请链接")}</button>
+            <button onClick={() => { ui.setModal({ type: "settings" }); setMenu(false); }}>{tx("Settings, keys & agents", "设置、密钥和智能体")}</button>
             <hr />
-            <button onClick={() => router.push("/")}>New server<small>↗</small></button>
+            <button onClick={() => router.push("/")}>{tx("New server", "新建空间")}<small>↗</small></button>
           </div>
         )}
       </div>
-      <button className={`it ${view === "home" ? "on" : ""}`} onClick={() => ui.go("home")}><span className="h"><HomeIcon /></span>Home</button>
-      <div className="sec lbl chh">Channels<button className="addch" onClick={() => ui.setModal({ type: "channel" })} title="New channel" aria-label="New channel">+</button></div>
+      <button className={`it ${view === "home" ? "on" : ""}`} onClick={() => ui.go("home")}><span className="h"><HomeIcon /></span>{tx("Home", "首页")}</button>
+      <div className="sec lbl chh">{tx("Channels", "频道")}<button className="addch" onClick={() => ui.setModal({ type: "channel" })} title={tx("New channel", "新建频道")} aria-label="New channel">+</button></div>
       {S.channelOrder.map((cid) => {
         const tree = (id: string, arch = false): React.ReactNode[] => shut.has(id) && !arch ? [] : childrenOf(S, id).filter((t) => arch || !t.merged).flatMap((t) => [row(t.id, true), ...tree(t.id, arch)]);
         return <div key={cid}>{row(cid, false)}{!shut.has(cid) && tree(cid)}</div>;
@@ -94,7 +97,7 @@ export function Sidebar() {
         return (
           <div className="archs">
             <button className={`it archb ${open ? "on2" : ""}`} onClick={() => toggle("archive")} aria-expanded={open} title={open ? "Hide merged sub-threads" : "Show merged sub-threads"}>
-              <ArchiveIcon />Archive<span className="ac">{archived.length}</span><span className={`chev ${open ? "open" : ""}`}>›</span>
+              <ArchiveIcon />{tx("Archive", "归档")}<span className="ac">{archived.length}</span><span className={`chev ${open ? "open" : ""}`}>›</span>
             </button>
             {open && (
               <div className="alist">
@@ -112,7 +115,7 @@ export function Sidebar() {
         <Avatar id={me} online />
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 600, fontSize: 13 }}>{S.people[me]?.name}</div>
-          <div className="mut" style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{mine.length ? `Owns ${mine.map((c) => (c.type === "thread" ? "↳ " : "#") + c.name).join(", ")}` : "Member"}</div>
+          <div className="mut" style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{mine.length ? tx(`Owns ${mine.map((c) => (c.type === "thread" ? "↳ " : "#") + c.name).join(", ")}`, `负责 ${mine.map((c) => (c.type === "thread" ? "↳ " : "#") + c.name).join("、")}`) : tx("Member", "成员")}</div>
         </div>
         <button className="gear" title="Settings" aria-label="Settings" onClick={() => ui.setModal({ type: "settings" })}>⚙</button>
       </div>

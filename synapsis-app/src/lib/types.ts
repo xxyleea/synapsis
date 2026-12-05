@@ -154,6 +154,7 @@ export interface ServerState {
   slug: string;
   name: string;
   template: "demo" | "blank" | "build";
+  lang?: "en" | "zh"; // language of the scripted demo content and agent replies
   createdAt: number;
   seq: number;
   people: Record<string, Person>;

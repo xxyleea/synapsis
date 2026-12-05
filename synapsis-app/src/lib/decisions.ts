@@ -103,24 +103,27 @@ export function chatPrimary(items: Item[], cid: string) {
 
 export const isMine = (i: Item, me: string) => !i.deciderId || i.deciderId === me;
 
+import { isZhUI, tx } from "./i18n";
+
 export function titleOf(S: PublicState, i: Item) {
   if (i.kind === "finding") return i.finding.text;
-  if (i.kind === "clash") return `${nameOf(S, i.card.agent)} got two different instructions`;
+  if (i.kind === "clash") return tx(`${nameOf(S, i.card.agent)} got two different instructions`, `${nameOf(S, i.card.agent)} 收到了两条不同的指令`);
   if (i.kind === "pr") return `PR #${i.card.pr} · ${i.card.title}`;
-  if (i.conflict.kind === "time") return i.conflict.note || "Not enough time before launch";
+  if (i.conflict.kind === "time") return i.conflict.note || tx("Not enough time before launch", "上线前时间不够");
   if (i.conflict.kind === "budget") {
     const names = [...new Set(i.findings.map((f) => (S.conts[f.tid] as Thread)?.name).filter(Boolean))];
+    if (isZhUI()) return `${names.join("和")}加起来超出了预算`;
     return `${names.length === 2 ? `${names[0]} and ${names[1]}` : names.join(", ")} don't fit in the budget together`;
   }
-  return `Two findings contradict each other${i.conflict.note ? `: ${i.conflict.note}` : ""}`;
+  return tx(`Two findings contradict each other${i.conflict.note ? `: ${i.conflict.note}` : ""}`, `两张卡片互相矛盾${i.conflict.note ? `：${i.conflict.note}` : ""}`);
 }
 
 export function kindLabel(i: Item): { text: string; cls: "acc" | "bad" } {
-  if (i.kind === "finding") return { text: i.finding.options?.length ? "Choice" : "Proposal", cls: "acc" };
-  if (i.kind === "clash") return { text: "Instruction clash", cls: "bad" };
-  if (i.kind === "pr") return { text: i.part === "copy" ? "Copy and look" : "Code review", cls: "acc" };
-  if (i.conflict.kind === "time") return { text: "Time conflict", cls: "bad" };
-  return { text: i.conflict.kind === "budget" ? "Budget conflict" : "Conflict", cls: "bad" };
+  if (i.kind === "finding") return { text: i.finding.options?.length ? tx("Choice", "选择") : tx("Proposal", "提议"), cls: "acc" };
+  if (i.kind === "clash") return { text: tx("Instruction clash", "指令冲突"), cls: "bad" };
+  if (i.kind === "pr") return { text: i.part === "copy" ? tx("Copy and look", "文案和外观") : tx("Code review", "代码审查"), cls: "acc" };
+  if (i.conflict.kind === "time") return { text: tx("Time conflict", "时间冲突"), cls: "bad" };
+  return { text: i.conflict.kind === "budget" ? tx("Budget conflict", "预算冲突") : tx("Conflict", "冲突"), cls: "bad" };
 }
 
 export type ThreadStatus = "conflict" | "waiting" | "working" | "done" | "idle";

@@ -5,6 +5,7 @@ import { modelFor, money, nameOf } from "@/lib/decisions";
 import { Avatar, SideIcon, fmtCost, fmtTok, useUI } from "./ui";
 import { childrenOf, descendants } from "@/lib/tree";
 import { isMine } from "@/lib/decisions";
+import { LangToggle, tx } from "@/lib/i18n";
 
 function useOutside(open: boolean, close: () => void) {
   const ref = useRef<HTMLDivElement>(null);
@@ -37,9 +38,9 @@ function Progress({ cid }: { cid: string | null }) {
   const done = settledFindings + settledConflicts, total = done + open;
   if (!total) return null;
   return (
-    <span className="prog" title={`${done} of ${total} decisions settled${open ? ` · ${open} still open` : " · ready to merge"}`}>
+    <span className="prog" title={tx(`${done} of ${total} decisions settled${open ? ` · ${open} still open` : " · ready to merge"}`, `${total} 项决策已定 ${done} 项${open ? ` · 还有 ${open} 项待定` : " · 可以合并了"}`)}>
       <span className="bar"><i style={{ width: `${Math.round((done / total) * 100)}%` }} /></span>
-      <span><b>{done}/{total}</b> settled</span>
+      <span><b>{done}/{total}</b> {tx("settled", "已定")}</span>
     </span>
   );
 }
@@ -65,7 +66,7 @@ function TokenMeter() {
   const rows = Object.entries(u.byAgent || {}).sort((a, b) => b[1].tokens - a[1].tokens);
   return (
     <div style={{ position: "relative" }} ref={ref}>
-      <button className={`tok ${bump ? "bump" : ""}`} onClick={() => setOpen((v) => !v)} aria-expanded={open} title="Model usage for this server">
+      <button className={`tok ${bump ? "bump" : ""}`} onClick={() => setOpen((v) => !v)} aria-expanded={open} title={tx("Model usage for this server", "本空间的模型用量")}>
         <span className={`ld ${u.lastError ? "err" : live ? "live" : ""}`} />
         <span><b>{fmtTok(u.tokens)}</b> tokens</span>
         {u.cost > 0 && <span>· {fmtCost(u.cost)}</span>}
@@ -111,17 +112,17 @@ export function TopBar({ onSide, onPanel }: { onSide: () => void; onPanel: () =>
   const moreRef = useOutside(more, () => setMore(false));
   const c = view === "home" ? null : S.conts[view];
 
-  let title: React.ReactNode = "Home";
-  let desc = "Everything that needs you, across all threads";
+  let title: React.ReactNode = tx("Home", "首页");
+  let desc = tx("Everything that needs you, across all threads", "所有频道里需要你处理的事");
   if (c?.type === "channel") {
     title = <><span className="dim">#</span> {c.name}</>;
-    desc = [c.goal || "No goal yet · type /goal", c.ownerId ? `owner ${nameOf(S, c.ownerId)}` : ""].filter(Boolean).join(" · ");
+    desc = [c.goal || tx("No goal yet · type /goal", "还没有目标 · 输入 /goal"), c.ownerId ? tx(`owner ${nameOf(S, c.ownerId)}`, `负责人 ${nameOf(S, c.ownerId)}`) : ""].filter(Boolean).join(" · ");
   } else if (c?.type === "thread") {
     const t = c as Thread;
     const ch = S.conts[t.channelId] as Channel;
     const spent = Object.values(S.findings).filter((f) => f.tid === t.id && f.status === "approved" && f.tag === "budget").reduce((a, f) => a + (f.amount || 0), 0);
     title = <><span className="dim">↳</span> {t.name}</>;
-    desc = [t.task, `owner ${nameOf(S, t.ownerId)}`, t.deadline ? `due ${t.deadline}` : "", t.agents.map((a) => S.agents[a]?.name).filter(Boolean).join(", "), spent ? `${money(spent, ch?.caps.currency)} approved` : ""].filter(Boolean).join(" · ");
+    desc = [t.task === t.name || S.lang === "zh" ? "" : t.task, tx(`owner ${nameOf(S, t.ownerId)}`, `负责人 ${nameOf(S, t.ownerId)}`), t.deadline ? tx(`due ${t.deadline}`, `截止 ${({ Fri: "周五", Wed: "周三" } as Record<string, string>)[t.deadline] || t.deadline}`) : "", t.agents.map((a) => S.agents[a]?.name).filter(Boolean).join(", "), spent ? tx(`${money(spent, ch?.caps.currency)} approved`, `已批准 ${money(spent, ch?.caps.currency)}`) : ""].filter(Boolean).join(" · ");
   }
 
   return (
@@ -131,9 +132,10 @@ export function TopBar({ onSide, onPanel }: { onSide: () => void; onPanel: () =>
       <span className="d">{desc}</span>
       <div className="tools">
         <Progress cid={c ? c.id : null} />
+        <LangToggle />
         <TokenMeter />
         {c && (
-          <button className="tbtn" onClick={() => ui.setModal({ type: "split", cid: c.id })} title={c.type === "channel" ? "Split this channel into sub-threads, each with an owner and an agent" : "Split this sub-thread into smaller sub-threads. They read its decisions; their own stay with them."}><SplitIcon /><span className="lb">Split</span></button>
+          <button className="tbtn" onClick={() => ui.setModal({ type: "split", cid: c.id })} title={c.type === "channel" ? "Split this channel into sub-threads, each with an owner and an agent" : "Split this sub-thread into smaller sub-threads. They read its decisions; their own stay with them."}><SplitIcon /><span className="lb">{tx("Split", "拆分")}</span></button>
         )}
         {c && (c.type === "thread" || childrenOf(ui.S, c.id).some((t) => !t.merged)) && (
           <button className={`tbtn sbs ${ui.side ? "on" : ""}`} onClick={() => {
@@ -141,22 +143,22 @@ export function TopBar({ onSide, onPanel }: { onSide: () => void; onPanel: () =>
             if (c.type === "thread") return ui.openSide(c.id);
             const t = childrenOf(ui.S, c.id).find((x) => !x.merged);
             if (t) ui.openSide(t.id);
-          }} title={ui.side ? "Close the side by side view" : c.type === "thread" ? "Open this sub-thread side by side with its parent" : "Open a sub-thread side by side with this channel"}><SideIcon /><span className="lb">{ui.side ? "Close split" : "Side by side"}</span></button>
+          }} title={ui.side ? "Close the side by side view" : c.type === "thread" ? "Open this sub-thread side by side with its parent" : "Open a sub-thread side by side with this channel"}><SideIcon /><span className="lb">{ui.side ? tx("Close split", "关闭并排") : tx("Side by side", "并排查看")}</span></button>
         )}
         {c && (
-          <button className="tbtn" onClick={() => ui.setModal({ type: "merge", scope: c.id })} title={c.type === "thread" ? "Merge this sub-thread's decisions" : "Wrap up the channel and merge every sub-thread"}><MergeIcon /><span className="lb">Merge</span></button>
+          <button className="tbtn" onClick={() => ui.setModal({ type: "merge", scope: c.id })} title={c.type === "thread" ? "Merge this sub-thread's decisions" : "Wrap up the channel and merge every sub-thread"}><MergeIcon /><span className="lb">{tx("Merge", "合并")}</span></button>
         )}
         {c && (
           <div style={{ position: "relative" }} ref={moreRef}>
             <button className="tbtn icon" onClick={() => setMore((v) => !v)} aria-label="More" aria-expanded={more}>⋯</button>
             {more && (
               <div className="menu" role="menu" style={{ right: 0, top: 40 }}>
-                {c.type === "thread" && <button onClick={() => { setMore(false); ui.setModal({ type: "handover", tid: c.id }); }}>Hand over this sub-thread</button>}
-                {c.type === "thread" && (c as Thread).agents[0] && <button onClick={() => { setMore(false); ui.setModal({ type: "agent", aid: (c as Thread).agents[0] }); }}>Agent profile</button>}
-                <button onClick={() => { setMore(false); ui.setModal({ type: "export" }); }}>Export decisions</button>
-                <button onClick={() => { setMore(false); ui.api("send", { cid: c.id, text: "/summary" }); }}>Catch me up</button>
+                {c.type === "thread" && <button onClick={() => { setMore(false); ui.setModal({ type: "handover", tid: c.id }); }}>{tx("Hand over this sub-thread", "移交这个子频道")}</button>}
+                {c.type === "thread" && (c as Thread).agents[0] && <button onClick={() => { setMore(false); ui.setModal({ type: "agent", aid: (c as Thread).agents[0] }); }}>{tx("Agent profile", "智能体资料")}</button>}
+                <button onClick={() => { setMore(false); ui.setModal({ type: "export" }); }}>{tx("Export decisions", "导出决策")}</button>
+                <button onClick={() => { setMore(false); ui.api("send", { cid: c.id, text: "/summary" }); }}>{tx("Catch me up", "帮我补课")}</button>
                 <hr />
-                <button onClick={() => { setMore(false); navigator.clipboard?.writeText(`${window.location.origin}/s/${S.slug}`); ui.toast("Invite link copied.", "info"); }}>Copy invite link</button>
+                <button onClick={() => { setMore(false); navigator.clipboard?.writeText(`${window.location.origin}/s/${S.slug}`); ui.toast(tx("Invite link copied.", "邀请链接已复制。"), "info"); }}>{tx("Copy invite link", "复制邀请链接")}</button>
               </div>
             )}
           </div>

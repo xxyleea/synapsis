@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import type { Channel, Finding, Thread } from "@/lib/types";
 import { kmoney, nameOf } from "@/lib/decisions";
 import { Avatar, Typing, useUI } from "./ui";
+import { tx } from "@/lib/i18n";
 
 const SHOW_MS = 22_000;
-const shortOf = (d: Finding) => { const t = d.picked || (d.chosen ? d.text.replace(/^.*?:\s*/, "") : d.text); return t.length > 80 ? t.slice(0, 78).replace(/\s+\S*$/, "") + "…" : t; };
+const shortOf = (d: Finding) => { const t = d.picked || (d.chosen ? d.text.replace(/^.*?[:：]\s*/, "") : d.text); return t.length > 80 ? t.slice(0, 78).replace(/\s+\S*$/, "") + "…" : t; };
 
 export function Ripple() {
   const { S, go } = useUI();
@@ -30,8 +31,8 @@ export function Ripple() {
     <aside className="ripple" role="status" aria-live="polite">
       <div className="rh">
         <div>
-          <div className="rt">{working ? `${d.ripple.rows.length} agents are updating` : `${updated} agent${updated === 1 ? "" : "s"} updated`} because of one approval</div>
-          <div className="rs">“{short}” · approved by {nameOf(S, d.ripple.by)}</div>
+          <div className="rt">{tx(`${working ? `${d.ripple.rows.length} agents are updating` : `${updated} agent${updated === 1 ? "" : "s"} updated`} because of one approval`, `一项批准，${working ? `${d.ripple.rows.length} 个智能体正在更新` : `${updated} 个智能体已更新`}`)}</div>
+          <div className="rs">“{short}” · {tx(`approved by ${nameOf(S, d.ripple.by)}`, `${nameOf(S, d.ripple.by)} 批准`)}</div>
         </div>
         <button className="tbtn icon" aria-label="Close" onClick={() => setGone(d.id)}>×</button>
       </div>
@@ -43,13 +44,13 @@ export function Ripple() {
             <Avatar id={r.aid} size="sm" />
             <div className="rb">
               <div className="rn">{nameOf(S, r.aid)} <span>↳ {t?.name}</span></div>
-              <div className="rx">{r.state === "revising" ? <>rewriting to match <Typing /></> : r.state === "unchanged" ? "nothing to change" : f?.text}</div>
+              <div className="rx">{r.state === "revising" ? <>{tx("rewriting to match", "正在据此改写")} <Typing /></> : r.state === "unchanged" ? tx("nothing to change", "无需修改") : f?.text}</div>
             </div>
-            <span className="rk">{r.state === "updated" ? "Updated" : r.state === "revising" ? "" : "—"}</span>
+            <span className="rk">{r.state === "updated" ? tx("Updated", "已更新") : r.state === "revising" ? "" : "—"}</span>
           </button>
         );
       })}
-      {!working && cap && touchedBudget ? <div className="rf">Plans now total <b>{kmoney(planned, ch!.caps.currency)}</b> of {kmoney(cap, ch!.caps.currency)}{planned <= cap && Object.values(S.conflicts).some((c) => c.channelId === d.channelId && c.kind === "budget" && c.state === "resolved") ? ". The budget conflict cleared itself." : "."}</div> : null}
+      {!working && cap && touchedBudget ? <div className="rf">{tx("Plans now total ", "方案合计 ")}<b>{kmoney(planned, ch!.caps.currency)}</b>{tx(` of ${kmoney(cap, ch!.caps.currency)}`, `，预算 ${kmoney(cap, ch!.caps.currency)}`)}{planned <= cap && Object.values(S.conflicts).some((c) => c.channelId === d.channelId && c.kind === "budget" && c.state === "resolved") ? tx(". The budget conflict cleared itself.", "。预算冲突已自动消除。") : tx(".", "。")}</div> : null}
     </aside>
   );
 }
@@ -59,5 +60,5 @@ export function BecauseLine({ f, big }: { f: Finding; big?: boolean }) {
   const { S } = useUI();
   const d = f.because ? S.findings[f.because] : null;
   if (!d) return null;
-  return <div className={big ? "sg because" : "s because"}>Updated for “{shortOf(d)}”, approved by {nameOf(S, d.decidedBy)}</div>;
+  return <div className={big ? "sg because" : "s because"}>{tx(`Updated for “${shortOf(d)}”, approved by ${nameOf(S, d.decidedBy)}`, `已按“${shortOf(d)}”更新，${nameOf(S, d.decidedBy)} 批准`)}</div>;
 }

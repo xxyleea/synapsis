@@ -6,6 +6,7 @@ import { DecisionCard } from "./DecisionCard";
 import { CodeCard } from "./CodeCard";
 import { parentOf } from "@/lib/tree";
 import { Avatar, COMMANDS, Fmt, Typing, hhmm, useUI } from "./ui";
+import { isZhUI, kindTx, tx } from "@/lib/i18n";
 
 function findMsg(S: PublicState, id: string) {
   for (const c of Object.values(S.conts)) {
@@ -57,21 +58,23 @@ export function Chat({ cid }: { cid: string }) {
     <>
       {tryHint && (
         <div className="tryhint">
-          <b>Try it:</b><span>1 · Steer an agent with <span className="men">@</span></span><span>2 · Approve a finding with ✓</span><span>3 · Ask <span className="men">@Coordinator</span> what&apos;s our plan?</span>
+          {isZhUI()
+            ? <><b>试试：</b><span>1 · 用 <span className="men">@</span> 指挥智能体</span><span>2 · 用 ✓ 批准一张卡片</span><span>3 · 问 <span className="men">@Coordinator</span> 我们的计划是什么？</span></>
+            : <><b>Try it:</b><span>1 · Steer an agent with <span className="men">@</span></span><span>2 · Approve a finding with ✓</span><span>3 · Ask <span className="men">@Coordinator</span> what&apos;s our plan?</span></>}
         </div>
       )}
       <div className="feed" ref={listRef}>
         {msgs.length ? msgs.map((m) => <MsgView key={m.id} m={m} prim={prim} />) : (
-          <div className="ev"><span className="l" />{c.type === "channel" ? (c.goal ? "No messages yet · press Split above, or ask @Coordinator to split the goal" : "No messages yet · set a goal with /goal what you're doing · budget HK$50k") : "No messages yet"}<span className="l" /></div>
+          <div className="ev"><span className="l" />{c.type === "channel" ? (c.goal ? tx("No messages yet · press Split above, or ask @Coordinator to split the goal", "还没有消息 · 点上方的“拆分”，或让 @Coordinator 拆分目标") : tx("No messages yet · set a goal with /goal what you're doing · budget HK$50k", "还没有消息 · 用 /goal 设定目标 · budget HK$50k")) : tx("No messages yet", "还没有消息")}<span className="l" /></div>
         )}
       </div>
       {c.type === "thread" && (c as Thread).merged && (
         <div className="mergedbar">
-          <span>Merged into <button className="lnk" onClick={() => ui.gotoMsg(parentOf(S, c.id) || (c as Thread).channelId, (c as Thread).merged!.msg)}>{where(S, parentOf(S, c.id) || (c as Thread).channelId)}</button> by {nameOf(S, (c as Thread).merged!.by)}. Its decisions are in team memory.</span>
-          <button className="btn sm ghost" onClick={() => ui.api("reopen", { tid: c.id })}>Reopen</button>
+          <span>{tx("Merged into ", "已合并到 ")}<button className="lnk" onClick={() => ui.gotoMsg(parentOf(S, c.id) || (c as Thread).channelId, (c as Thread).merged!.msg)}>{where(S, parentOf(S, c.id) || (c as Thread).channelId)}</button>{tx(` by ${nameOf(S, (c as Thread).merged!.by)}. Its decisions are in team memory.`, `，由 ${nameOf(S, (c as Thread).merged!.by)} 合并。它的决策已存入团队记忆。`)}</span>
+          <button className="btn sm ghost" onClick={() => ui.api("reopen", { tid: c.id })}>{tx("Reopen", "重新打开")}</button>
         </div>
       )}
-      <div className="typingrow">{typing.length ? <>{typing.map((x) => nameOf(S, x)).join(", ")} {typing.length > 1 ? "are" : "is"} typing <Typing /></> : null}</div>
+      <div className="typingrow">{typing.length ? <>{typing.map((x) => nameOf(S, x)).join(tx(", ", "、"))} {tx(typing.length > 1 ? "are typing" : "is typing", "正在输入")} <Typing /></> : null}</div>
       <Composer cid={cid} />
     </>
   );
@@ -81,7 +84,7 @@ function MsgView({ m, prim }: { m: Msg; prim?: string }) {
   const ui = useUI();
   const { S, me } = ui;
   const fl = ui.flash === m.id ? " flash" : "";
-  const priv = m.visibleTo ? <span className="tm"> · only you can see this</span> : null;
+  const priv = m.visibleTo ? <span className="tm">{tx(" · only you can see this", " · 仅你可见")}</span> : null;
   if (m.atype === "system" && m.card?.type === "conflict") return <ConflictMsg m={m} prim={prim} />;
   if (m.atype === "system") {
     return (
@@ -97,9 +100,9 @@ function MsgView({ m, prim }: { m: Msg; prim?: string }) {
     <div className={`m${fl}`} data-mid={m.id}>
       <Avatar id={m.author || ""} size="lg" />
       <div className="b">
-        {r && r.cid !== m.cid && <div className="rq" onClick={() => ui.gotoMsg(r.cid, r.id)}>replying to <b>{nameOf(S, r.author)}</b> in {where(S, r.cid)}: {r.text.slice(0, 80)}</div>}
-        {steeredFrom && <div className="steer">↪ steered from {where(S, steeredFrom.id)} by {nameOf(S, m.steeredFrom!.by)}</div>}
-        <div className="hd"><b>{nameOf(S, m.author)}</b>{m.atype === "agent" && <span className="tag">AI</span>}<span className="tm">{hhmm(m.at)}</span>{m.author === me && <span className="tm">you</span>}{priv}</div>
+        {r && r.cid !== m.cid && <div className="rq" onClick={() => ui.gotoMsg(r.cid, r.id)}>{tx("replying to ", "回复 ")}<b>{nameOf(S, r.author)}</b>{tx(` in ${where(S, r.cid)}: `, `（${where(S, r.cid)}）：`)}{r.text.slice(0, 80)}</div>}
+        {steeredFrom && <div className="steer">↪ {tx(`steered from ${where(S, steeredFrom.id)} by ${nameOf(S, m.steeredFrom!.by)}`, `${nameOf(S, m.steeredFrom!.by)} 从 ${where(S, steeredFrom.id)} 下的指令`)}</div>}
+        <div className="hd"><b>{nameOf(S, m.author)}</b>{m.atype === "agent" && <span className="tag">AI</span>}<span className="tm">{hhmm(m.at)}</span>{m.author === me && <span className="tm">{tx("you", "你")}</span>}{priv}</div>
         <p><Fmt text={m.text} /></p>
         {m.card && <CardView m={m} card={m.card} prim={prim} />}
       </div>
@@ -119,7 +122,12 @@ function ConflictMsg({ m, prim }: { m: Msg; prim?: string }) {
   const tn = (f: Finding) => (S.conts[f.tid] as Thread)?.name;
   const item = ui.items.find((i) => i.id === c.id) as Extract<Item, { kind: "conflict" }> | undefined;
   const here = m.cid === c.channelId;
-  const text = c.kind === "time"
+  const own = here && ch?.ownerId ? tx(` ${nameOf(S, ch.ownerId)} owns #${ch.name}, so it's their call.`, `#${ch.name} 由 ${nameOf(S, ch.ownerId)} 负责，由 TA 来决定。`) : "";
+  const text = isZhUI() ? (c.kind === "time"
+    ? `${c.note}。${own}`
+    : c.kind === "budget"
+    ? `注意：${[...new Set(fs.map((f) => `↳ ${tn(f)}`))].join(" 和 ")} 加起来是 ${money(c.total ?? fs.reduce((a, f) => a + (f.amount || 0), 0), cur)}，预算是 ${money(c.cap ?? ch?.caps.budget, cur)}。${own}`
+    : `这两张卡片可能互相矛盾${c.note ? `：${c.note}` : "。"}`) : c.kind === "time"
     ? `${c.note}.${here && ch?.ownerId ? ` ${nameOf(S, ch.ownerId)} owns #${ch.name}, so it's their call.` : ""}`
     : c.kind === "budget"
     ? `Heads up: ${[...new Set(fs.map((f) => `↳ ${tn(f)}`))].join(" and ")} together come to ${money(c.total ?? fs.reduce((a, f) => a + (f.amount || 0), 0), cur)}. The budget is ${money(c.cap ?? ch?.caps.budget, cur)}.${here && ch?.ownerId ? ` ${nameOf(S, ch.ownerId)} owns #${ch.name}, so it's their call.` : ""}`
@@ -135,7 +143,7 @@ function ConflictMsg({ m, prim }: { m: Msg; prim?: string }) {
               <div className={`o ${f.status === "approved" ? "kept" : "lost"}`}>↳ {tn(f)}{f.amount != null && <b>{kmoney(f.amount, cur)}</b>}</div>
             </span>
           ))}
-          <span className="chip ok">✓ Resolved{c.resolvedBy ? ` by ${nameOf(S, c.resolvedBy)}` : ""}{c.resolution ? ` · ${c.resolution}` : ""}</span>
+          <span className="chip ok">✓ {tx("Resolved", "已解决")}{c.resolvedBy ? tx(` by ${nameOf(S, c.resolvedBy)}`, ` · ${nameOf(S, c.resolvedBy)}`) : ""}{c.resolution ? ` · ${c.resolution}` : ""}</span>
         </div>
       </div>
     );
@@ -143,8 +151,8 @@ function ConflictMsg({ m, prim }: { m: Msg; prim?: string }) {
     card = (
       <div className="ic">
         <div className="acts" style={{ marginTop: 0 }}>
-          <span className="chip bad">{c.kind === "budget" ? "Over budget" : c.kind === "time" ? "Time conflict" : "Conflict"} with {fs.filter((f) => f.tid !== m.cid).map((f) => `↳ ${tn(f)}`).join(", ")}</span>
-          <button className="lnk" onClick={() => ui.gotoMsg(c.channelId, c.msgIds[0])}>{ch?.ownerId ? `${nameOf(S, ch.ownerId)} decides` : "Decided"} in #{ch?.name}</button>
+          <span className="chip bad">{tx(`${c.kind === "budget" ? "Over budget" : c.kind === "time" ? "Time conflict" : "Conflict"} with ${fs.filter((f) => f.tid !== m.cid).map((f) => `↳ ${tn(f)}`).join(", ")}`, `与 ${fs.filter((f) => f.tid !== m.cid).map((f) => `↳ ${tn(f)}`).join("、")} ${c.kind === "budget" ? "超出预算" : c.kind === "time" ? "时间冲突" : "冲突"}`)}</span>
+          <button className="lnk" onClick={() => ui.gotoMsg(c.channelId, c.msgIds[0])}>{tx(`${ch?.ownerId ? `${nameOf(S, ch.ownerId)} decides` : "Decided"} in #${ch?.name}`, `在 #${ch?.name} 由 ${ch?.ownerId ? nameOf(S, ch.ownerId) : "团队"} 决定`)}</button>
         </div>
       </div>
     );
@@ -173,16 +181,16 @@ function FindingInline({ f, prim }: { f: Finding; prim?: string }) {
     const other = conf.findingIds.filter((x) => x !== f.id).map((x) => S.findings[x]).filter(Boolean).map((o) => `↳ ${(S.conts[o.tid] as Thread)?.name}`);
     return (
       <div className="ic">
-        <div className="row"><div style={{ flex: 1, minWidth: 0 }}><div className="t">{f.text}</div><div className="s">{f.kind} · {nameOf(S, f.author)}</div></div>{amt}</div>
-        <div className="acts"><span className="chip bad">{conf.kind === "budget" ? "Over budget" : conf.kind === "time" ? "Time conflict" : "Conflicts"} with {other.join(", ")}</span><button className="lnk" onClick={() => ui.gotoMsg(conf.channelId, conf.msgIds[0])}>{(S.conts[conf.channelId] as Channel)?.ownerId ? `${nameOf(S, (S.conts[conf.channelId] as Channel).ownerId)} decides` : "Decided"} in #{(S.conts[conf.channelId] as Channel)?.name}</button></div>
+        <div className="row"><div style={{ flex: 1, minWidth: 0 }}><div className="t">{f.text}</div><div className="s">{kindTx(f.kind)} · {nameOf(S, f.author)}</div></div>{amt}</div>
+        <div className="acts"><span className="chip bad">{tx(`${conf.kind === "budget" ? "Over budget" : conf.kind === "time" ? "Time conflict" : "Conflicts"} with ${other.join(", ")}`, `与 ${other.join("、")} ${conf.kind === "budget" ? "超出预算" : conf.kind === "time" ? "时间冲突" : "冲突"}`)}</span><button className="lnk" onClick={() => ui.gotoMsg(conf.channelId, conf.msgIds[0])}>{tx(`${(S.conts[conf.channelId] as Channel)?.ownerId ? `${nameOf(S, (S.conts[conf.channelId] as Channel).ownerId)} decides` : "Decided"} in #${(S.conts[conf.channelId] as Channel)?.name}`, `在 #${(S.conts[conf.channelId] as Channel)?.name} 由 ${nameOf(S, (S.conts[conf.channelId] as Channel)?.ownerId)} 决定`)}</button></div>
       </div>
     );
   }
   if (f.status === "approved") return (
-    <div className="ic"><div className="row"><div style={{ flex: 1, minWidth: 0 }}><div className="t">{f.text}</div><div className="s">{nameOf(S, f.author)} · approved by {nameOf(S, f.decidedBy)}{f.decidedAt ? ` · ${hhmm(f.decidedAt)}` : ""}</div></div>{amt}<span className="chip ok">✓ In team memory</span></div></div>
+    <div className="ic"><div className="row"><div style={{ flex: 1, minWidth: 0 }}><div className="t">{f.text}</div><div className="s">{nameOf(S, f.author)} · {tx(`approved by ${nameOf(S, f.decidedBy)}`, `${nameOf(S, f.decidedBy)} 批准`)}{f.decidedAt ? ` · ${hhmm(f.decidedAt)}` : ""}</div></div>{amt}<span className="chip ok">✓ {tx("In team memory", "已存入团队记忆")}</span></div></div>
   );
   return (
-    <div className="ic done rej"><div className="row"><div style={{ flex: 1, minWidth: 0 }}><div className="t">{f.text}</div><div className="s">{f.status === "superseded" ? `Replaced · ${f.reason || "a newer version exists"}` : f.reason || "Rejected"}</div></div>{amt}</div></div>
+    <div className="ic done rej"><div className="row"><div style={{ flex: 1, minWidth: 0 }}><div className="t">{f.text}</div><div className="s">{f.status === "superseded" ? tx(`Replaced · ${f.reason || "a newer version exists"}`, `已替换 · ${f.reason || "有更新的版本"}`) : f.reason || tx("Rejected", "已否决")}</div></div>{amt}</div></div>
   );
 }
 
@@ -203,10 +211,10 @@ function CardView({ m, card, prim }: { m: Msg; card: Card; prim?: string }) {
             {cc.opts.map((o, i) => (
               <span key={i} style={{ display: "contents" }}>
                 {i > 0 && <span className="x">VS</span>}
-                <div className={`o ${cc.chosen === i ? "kept" : "lost"}`}>{o.value}<span className="dim" style={{ display: "block", fontSize: 12 }}>asked by {nameOf(S, o.by)}</span></div>
+                <div className={`o ${cc.chosen === i ? "kept" : "lost"}`}>{o.value}<span className="dim" style={{ display: "block", fontSize: 12 }}>{tx(`asked by ${nameOf(S, o.by)}`, `${nameOf(S, o.by)} 提出`)}</span></div>
               </span>
             ))}
-            <span className="chip ok">✓ {chosen?.value}{cc.by ? ` · chosen by ${nameOf(S, cc.by)}` : ""}</span>
+            <span className="chip ok">✓ {chosen?.value}{cc.by ? tx(` · chosen by ${nameOf(S, cc.by)}`, ` · ${nameOf(S, cc.by)} 选定`) : ""}</span>
           </div>
         </div>
       );
@@ -217,15 +225,15 @@ function CardView({ m, card, prim }: { m: Msg; card: Card; prim?: string }) {
       const items = card.items as { name: string; task: string; owner: string }[];
       return (
         <div className="ic">
-          <div className="head"><span className="chip acc">Proposed split</span>Each sub-thread gets an owner and an agent.</div>
-          <ul>{items.map((it) => <li key={it.name}><b>↳ {it.name}</b> <span className="mut">· {it.task} · owner {nameOf(S, it.owner)}</span></li>)}</ul>
+          <div className="head"><span className="chip acc">{tx("Proposed split", "拆分方案")}</span>{tx("Each sub-thread gets an owner and an agent.", "每个子频道都有一位负责人和一个智能体。")}</div>
+          <ul>{items.map((it) => <li key={it.name}><b>↳ {it.name}</b> <span className="mut">· {it.task === it.name || /[\u4e00-\u9fff]/.test(it.name) ? "" : `${it.task} · `}{tx(`owner ${nameOf(S, it.owner)}`, `负责人 ${nameOf(S, it.owner)}`)}</span></li>)}</ul>
           {card.state === "pending" ? (
             <div className="acts">
-              <button className="btn sm" onClick={() => ui.decide("confirmSplit", { msg: m.id }, { msg: "Split confirmed. Agents are starting." })}>Create sub-threads</button>
-              <button className="lnk" onClick={() => ui.setModal({ type: "split", cid: m.cid })}>Change it</button>
-              <button className="lnk" onClick={() => ui.api("cancelSplit", { msg: m.id })}>Cancel</button>
+              <button className="btn sm" onClick={() => ui.decide("confirmSplit", { msg: m.id }, { msg: tx("Split confirmed. Agents are starting.", "拆分已确认，智能体开始工作。") })}>{tx("Create sub-threads", "创建子频道")}</button>
+              <button className="lnk" onClick={() => ui.setModal({ type: "split", cid: m.cid })}>{tx("Change it", "修改")}</button>
+              <button className="lnk" onClick={() => ui.api("cancelSplit", { msg: m.id })}>{tx("Cancel", "取消")}</button>
             </div>
-          ) : <div className="s" style={{ marginTop: 8 }}>{card.state === "confirmed" ? "✓ Created" : "Cancelled"}</div>}
+          ) : <div className="s" style={{ marginTop: 8 }}>{card.state === "confirmed" ? tx("✓ Created", "✓ 已创建") : tx("Cancelled", "已取消")}</div>}
         </div>
       );
     }
@@ -238,10 +246,10 @@ function CardView({ m, card, prim }: { m: Msg; card: Card; prim?: string }) {
       const ids = (card.ids as string[]).filter((id) => S.findings[id]);
       return (
         <div className="ic">
-          <div className="head"><span className="chip ok">Plan</span>Built only from approved decisions.</div>
+          <div className="head"><span className="chip ok">{tx("Plan", "计划")}</span>{tx("Built only from approved decisions.", "只根据已批准的决策整理。")}</div>
           <ol>{ids.map((id) => {
             const f = S.findings[id];
-            return <li key={id} style={f.status !== "approved" ? { textDecoration: "line-through", color: "var(--dim)" } : undefined}>{f.text}{f.amount ? ` · ${money(f.amount)}` : ""}<span className="src" onClick={() => ui.gotoMsg(f.tid, f.msg)}>{where(S, f.tid)} · approved by {nameOf(S, f.decidedBy)}{f.shipped ? <> · <span style={{ color: "var(--acc)" }}>shipped in {f.shipped}</span></> : null}</span></li>;
+            return <li key={id} style={f.status !== "approved" ? { textDecoration: "line-through", color: "var(--dim)" } : undefined}>{f.text}{f.amount ? ` · ${money(f.amount)}` : ""}<span className="src" onClick={() => ui.gotoMsg(f.tid, f.msg)}>{where(S, f.tid)} · {tx(`approved by ${nameOf(S, f.decidedBy)}`, `${nameOf(S, f.decidedBy)} 批准`)}{f.shipped ? <> · <span style={{ color: "var(--acc)" }}>{tx(`shipped in ${f.shipped}`, `已在 ${f.shipped} 上线`)}</span></> : null}</span></li>;
           })}</ol>
         </div>
       );
@@ -250,19 +258,19 @@ function CardView({ m, card, prim }: { m: Msg; card: Card; prim?: string }) {
       const groups = (card.groups as { tid: string; kept: string[]; open: number }[]).filter((g) => S.conts[g.tid]);
       return (
         <div className="ic mergedc">
-          <div className="head"><span className="chip">Merged</span>{groups.length} sub-thread{groups.length === 1 ? "" : "s"} folded in here. Their decisions are in team memory.</div>
+          <div className="head"><span className="chip">{tx("Merged", "已合并")}</span>{tx(`${groups.length} sub-thread${groups.length === 1 ? "" : "s"} folded in here. Their decisions are in team memory.`, `${groups.length} 个子频道已合并到这里。它们的决策已存入团队记忆。`)}</div>
           {groups.map((g) => {
             const t = S.conts[g.tid] as Thread;
             return (
               <div key={g.tid} className="mg">
-                <button className="src" onClick={() => ui.go(g.tid)}>↳ {t.name} · {nameOf(S, t.ownerId)}{t.merged ? "" : " · reopened"}</button>
-                <ul>{g.kept.filter((id) => S.findings[id]).map((id) => { const f = S.findings[id]; return <li key={id}>{f.text}{f.amount ? ` · ${money(f.amount)}` : ""}{f.shipped ? <span className="dim"> · shipped in {f.shipped}</span> : null}</li>; })}</ul>
-                {!g.kept.length && <div className="dim">No decisions kept.</div>}
-                {g.open > 0 && <div className="dim">{g.open} not decided, still in the sub-thread</div>}
+                <button className="src" onClick={() => ui.go(g.tid)}>↳ {t.name} · {nameOf(S, t.ownerId)}{t.merged ? "" : tx(" · reopened", " · 已重新打开")}</button>
+                <ul>{g.kept.filter((id) => S.findings[id]).map((id) => { const f = S.findings[id]; return <li key={id}>{f.text}{f.amount ? ` · ${money(f.amount)}` : ""}{f.shipped ? <span className="dim">{tx(` · shipped in ${f.shipped}`, ` · 已在 ${f.shipped} 上线`)}</span> : null}</li>; })}</ul>
+                {!g.kept.length && <div className="dim">{tx("No decisions kept.", "没有保留的决策。")}</div>}
+                {g.open > 0 && <div className="dim">{tx(`${g.open} not decided, still in the sub-thread`, `${g.open} 项未决定，仍留在子频道里`)}</div>}
               </div>
             );
           })}
-          <button className="lnk" onClick={() => ui.setModal({ type: "export" })}>Export as Markdown ↓</button>
+          <button className="lnk" onClick={() => ui.setModal({ type: "export" })}>{tx("Export as Markdown ↓", "导出为 Markdown ↓")}</button>
         </div>
       );
     }
@@ -339,7 +347,7 @@ function Composer({ cid }: { cid: string }) {
         ref={ref}
         value={v}
         autoComplete="off"
-        placeholder={c.type === "thread" ? `Message ↳ ${c.name}${agent ? `, or @${agent.handle} to steer it` : ""}` : `Message #${(c as Channel).name}, or @Coordinator`}
+        placeholder={isZhUI() ? (c.type === "thread" ? `发消息到 ↳ ${c.name}${agent ? `，或 @${agent.handle} 下指令` : ""}` : `发消息到 #${(c as Channel).name}，或 @Coordinator`) : c.type === "thread" ? `Message ↳ ${c.name}${agent ? `, or @${agent.handle} to steer it` : ""}` : `Message #${(c as Channel).name}, or @Coordinator`}
         onChange={(e) => { setV(e.target.value); compute(e.target.value, e.target.selectionStart || e.target.value.length); }}
         onBlur={() => window.setTimeout(() => setAc(null), 150)}
         onKeyDown={(e) => {
@@ -349,7 +357,7 @@ function Composer({ cid }: { cid: string }) {
           if (e.key === "Enter") { e.preventDefault(); send(); }
         }}
       />
-      <span className="hint"><span className="kbd">@</span>steer <span className="kbd">/</span>commands</span>
+      <span className="hint"><span className="kbd">@</span>{tx("steer", "指挥")} <span className="kbd">/</span>{tx("commands", "命令")}</span>
     </div>
   );
 }

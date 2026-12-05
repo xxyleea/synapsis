@@ -131,3 +131,10 @@ figcaption p{color:var(--mut);font-size:15px;margin-top:4px}
   a,button,summary,[role=button],label{cursor:var(--curl)}
   input,textarea,[contenteditable]{cursor:text}
 }
+
+/* 中文 / EN switch */
+.tr{display:flex;align-items:center;gap:16px}
+.langt{display:inline-flex;gap:2px;padding:3px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);cursor:var(--curl,pointer);font:600 12px/1 system-ui,sans-serif}
+.langt span{padding:6px 8px;border-radius:7px;color:rgba(255,255,255,.45)}
+.langt span.on{background:rgba(255,255,255,.12);color:#fff}
+html[lang="zh-CN"]{--sans:"Source Serif 4","Noto Serif SC","Songti SC","SimSun",serif}

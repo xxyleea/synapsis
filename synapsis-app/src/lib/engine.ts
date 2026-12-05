@@ -2,7 +2,7 @@
 // Pure state changes happen inside `mutate`; model calls happen between mutations.
 import { mutate, load, create, storageMode, recordMembership } from "./store";
 import { ask, listModels, parseJSON, CALL_CAP, DEFAULT_MODEL, hasServerKey } from "./llm";
-import { newServer, person, FIXTURES, BUILD_FIXTURES, PR_FIXTURE, BUILD_PR_FIXTURE, AUDIENCE_CHOICE, AUDIENCE_RIPPLE } from "./seed";
+import { newServer, person, FIXTURES, BUILD_FIXTURES, PR_FIXTURE, BUILD_PR_FIXTURE, AUDIENCE_CHOICE, AUDIENCE_RIPPLE, FIXTURES_ZH, PR_FIXTURE_ZH, AUDIENCE_CHOICE_ZH, AUDIENCE_RIPPLE_ZH, ZH_TASKS, ZH_AGENT_NAMES } from "./seed";
 import { ancestors, contextIds, descendants, parentOf } from "./tree";
 import type { Agent, Card, Channel, Conflict, Finding, FindingKind, FindingStatus, Msg, PublicState, ServerState, Thread, PRCard } from "./types";
 
@@ -44,6 +44,13 @@ const chanOf = (s: ServerState, cid: string): Channel => {
   const c = s.conts[cid];
   return (c?.type === "thread" ? s.conts[c.channelId] : c) as Channel;
 };
+/** A Chinese room (lang "zh") gets its scripted text and system messages in Simplified Chinese. */
+const isZh = (s: { lang?: string } | null | undefined) => s?.lang === "zh";
+const L = (s: { lang?: string } | null | undefined, en: string, zh: string) => (isZh(s) ? zh : en);
+const zhLabel = (task: string) => ZH_TASKS.find((z) => z[1] === task)?.[2];
+const agentName = (s: ServerState, h: string) => (isZh(s) ? ZH_AGENT_NAMES[h.replace(/\d+$/, "")] ? ZH_AGENT_NAMES[h.replace(/\d+$/, "")] + (h.match(/\d+$/)?.[0] || "") : `${h} 智能体` : `${h} Agent`);
+/** Too short to act on: under 6 words, or under 10 characters for Chinese (no spaces between words). */
+const tooShort = (t: string, n = 6) => (/[\u4e00-\u9fff]/.test(t) ? t.replace(/\s/g, "").length < n * 2 : t.split(/\s+/).length < n);
 
 function byHandle(s: ServerState, h: string) {
   const l = h.toLowerCase();
@@ -93,16 +100,16 @@ function suggestFor(s: ServerState, channelId: string, tag: string | null, amoun
   const ch = s.conts[channelId] as Channel;
   if (tag === "budget" && amount && ch.caps.budget) {
     const after = approvedBudget(s, channelId) + amount;
-    if (after > ch.caps.budget) return { verdict: "reject" as const, why: `over budget: approved spend would reach ${money(after, ch.caps.currency)} of ${money(ch.caps.budget, ch.caps.currency)}` };
-    return { verdict: "keep" as const, why: `fits the budget; ${money(ch.caps.budget - after, ch.caps.currency)} left after this` };
+    if (after > ch.caps.budget) return { verdict: "reject" as const, why: L(s, `over budget: approved spend would reach ${money(after, ch.caps.currency)} of ${money(ch.caps.budget, ch.caps.currency)}`, `超出预算：批准后支出将达 ${money(after, ch.caps.currency)}，上限 ${money(ch.caps.budget, ch.caps.currency)}`) };
+    return { verdict: "keep" as const, why: L(s, `fits the budget; ${money(ch.caps.budget - after, ch.caps.currency)} left after this`, `在预算内；批准后还剩 ${money(ch.caps.budget - after, ch.caps.currency)}`) };
   }
   const w = words(text);
   const dup = Object.values(s.findings).find((f) => f.channelId === channelId && f.status === "approved" && (() => { const o = words(f.text); let n = 0; w.forEach((x) => o.has(x) && n++); return w.size > 2 && n / w.size >= 0.6; })());
-  if (dup) return { verdict: "reject" as const, why: `repeats an approved decision: "${dup.text.slice(0, 60)}"` };
+  if (dup) return { verdict: "reject" as const, why: L(s, `repeats an approved decision: "${dup.text.slice(0, 60)}"`, `与已批准的决策重复：“${dup.text.slice(0, 60)}”`) };
   if (kind === "Open question" || kind === "Note") return null;
-  if (text.split(/\s+/).length < 6) return { verdict: "reject" as const, why: "too vague to act on yet" };
-  if (kind === "Risk") return { verdict: "keep" as const, why: "worth tracking before the deadline" };
-  return { verdict: "keep" as const, why: "no clash with approved decisions" };
+  if (tooShort(text)) return { verdict: "reject" as const, why: L(s, "too vague to act on yet", "还太笼统，暂时无法执行") };
+  if (kind === "Risk") return { verdict: "keep" as const, why: L(s, "worth tracking before the deadline", "截止前值得跟进") };
+  return { verdict: "keep" as const, why: L(s, "no clash with approved decisions", "与已批准的决策没有冲突") };
 }
 
 interface FindingIn {
@@ -190,11 +197,11 @@ function runRules(s: ServerState, channelId: string, actor?: string) {
     const c: Conflict = { id: uid(s, "c"), channelId, kind: "budget", tag: "budget", findingIds: ids, msgIds: [], state: "open", total, cap: capB, createdAt: Date.now() };
     s.conflicts[c.id] = c;
     const where = new Set([channelId, ...active.map((f) => f.tid)]);
-    for (const cid of where) c.msgIds.push(sys(s, cid, "Budget conflict", { card: { type: "conflict", id: c.id } }).id);
+    for (const cid of where) c.msgIds.push(sys(s, cid, L(s, "Budget conflict", "预算冲突"), { card: { type: "conflict", id: c.id } }).id);
   } else if (existing) {
     existing.state = "resolved";
     existing.total = total;
-    existing.resolution = existing.resolution || `Fits the budget now (${money(total, ch.caps.currency)} of ${money(capB, ch.caps.currency)})`;
+    existing.resolution = existing.resolution || L(s, `Fits the budget now (${money(total, ch.caps.currency)} of ${money(capB, ch.caps.currency)})`, `现已在预算内（${money(total, ch.caps.currency)} / ${money(capB, ch.caps.currency)}）`);
     existing.resolvedBy = existing.resolvedBy || actor;
   }
 }
@@ -225,7 +232,7 @@ async function callModel(ctx: Ctx, a: Agent | null, system: string, user: string
   const who = ownerKey ? a!.ownerId! : Object.keys(st.secrets || {}).find((p) => st.secrets[p]);
   const key = who ? st.secrets[who] : null;
   if (!key && !hasServerKey) return null;
-  const r = await ask(key, a?.model || (who && st.models?.[who]) || null, system, user, maxTokens);
+  const r = await ask(key, a?.model || (who && st.models?.[who]) || null, st.lang === "zh" ? `${system}\nAlways write every reply, card text, option and summary in Simplified Chinese. Keep JSON keys, ids and @handles in English.` : system, user, maxTokens);
   await mutate(ctx.slug, (s) => {
     s.usage.calls++;
     s.usage.tokens += r.tokens;
@@ -314,8 +321,8 @@ async function agentSay(ctx: Ctx, aid: string, cid: string, produce: () => Promi
 // ------------------------------------------------------------------ public API
 export async function getOrCreate(slug: string) {
   let row = await load(slug);
-  if (!row && (slug === "demo-stage" || slug.startsWith("try-"))) {
-    await create(newServer(slug, "demo"));
+  if (!row && (slug === "demo-stage" || slug === "demo-stage-zh" || slug.startsWith("try-"))) {
+    await create(newServer(slug, "demo", undefined, slug.startsWith("try-zh") || slug.endsWith("-zh") ? "zh" : "en"));
     row = await load(slug);
   } else if (!row && slug === "build-stage") {
     await create(newServer(slug, "build"));
@@ -404,11 +411,11 @@ export async function act(ctx: Ctx, me: string, b: Body, uid: string | null = nu
     case "confirmSplit": return confirmSplit(ctx, me, str("msg"));
     case "split": return splitNow(ctx, me, str("cid"), (b.items as { name: string; task: string; owner: string; deadline?: string }[]) || []);
     case "laterInstr": return mutate(ctx.slug, (s) => { const m = findMsg(s, str("msg")); if (m?.card?.type !== "iconflict" || m.card.state !== "open") return { error: "Already handled." }; m.card.later = true; return { ok: true }; });
-    case "cancelSplit": return mutate(ctx.slug, (s) => { const m = findMsg(s, str("msg")); if (m?.card?.state !== "pending") return { error: "Already handled." }; m.card.state = "cancelled"; sys(s, m.cid, `${nameOf(s, me)} cancelled the split.`); return { ok: true }; });
+    case "cancelSplit": return mutate(ctx.slug, (s) => { const m = findMsg(s, str("msg")); if (m?.card?.state !== "pending") return { error: "Already handled." }; m.card.state = "cancelled"; sys(s, m.cid, L(s, `${nameOf(s, me)} cancelled the split.`, `${nameOf(s, me)} 取消了拆分。`)); return { ok: true }; });
     case "approve": return decide(ctx, me, [str("fid")], "approved");
     case "approveMany": return decide(ctx, me, (b.fids as string[]) || [], "approved");
-    case "reject": return decide(ctx, me, [str("fid")], "rejected", str("reason") || "rejected by the team");
-    case "rejectMany": return decide(ctx, me, (b.fids as string[]) || [], "rejected", "rejected in the merge report");
+    case "reject": return decide(ctx, me, [str("fid")], "rejected", str("reason") || L(row.state, "rejected by the team", "团队否决"));
+    case "rejectMany": return decide(ctx, me, (b.fids as string[]) || [], "rejected", L(row.state, "rejected in the merge report", "在合并报告中被否决"));
     case "skip": return decide(ctx, me, [str("fid")], "skipped");
     case "choose": return chooseOption(ctx, me, str("fid"), Number(b.i));
     case "edit": return editFinding(ctx, me, str("fid"), str("text"));
@@ -424,7 +431,7 @@ export async function act(ctx: Ctx, me: string, b: Body, uid: string | null = nu
       const w = s.conts[a]; log(s, me, "memory", `${nameOf(s, me)} ${b.on ? "turned on" : "turned off"} ${w.type === "thread" ? "↳ " : "#"}${w.name}'s context for ↳ ${t.name}`);
       return { ok: true };
     });
-    case "reopen": return mutate(ctx.slug, (s) => { const t = s.conts[str("tid")] as Thread; if (t?.type !== "thread" || !t.merged) return { error: "It isn't merged." }; t.merged = null; t.status = "working"; log(s, me, "merge", `${nameOf(s, me)} reopened ↳ ${t.name}`); sys(s, parentOf(s, t.id) || t.channelId, `${nameOf(s, me)} reopened ↳ ${t.name}.`); sys(s, t.id, `${nameOf(s, me)} reopened this sub-thread.`); return { ok: true }; });
+    case "reopen": return mutate(ctx.slug, (s) => { const t = s.conts[str("tid")] as Thread; if (t?.type !== "thread" || !t.merged) return { error: "It isn't merged." }; t.merged = null; t.status = "working"; log(s, me, "merge", L(s, `${nameOf(s, me)} reopened ↳ ${t.name}`, `${nameOf(s, me)} 重新打开了 ↳ ${t.name}`)); sys(s, parentOf(s, t.id) || t.channelId, L(s, `${nameOf(s, me)} reopened ↳ ${t.name}.`, `${nameOf(s, me)} 重新打开了 ↳ ${t.name}。`)); sys(s, t.id, L(s, `${nameOf(s, me)} reopened this sub-thread.`, `${nameOf(s, me)} 重新打开了这个子频道。`)); return { ok: true }; });
     case "approvePR": return approvePR(ctx, me, str("msg"), str("part") === "code" ? "code" : "copy");
     case "addFile": return addFile(ctx, me, b);
     case "removeFile": return mutate(ctx.slug, (s) => { const f = s.files?.[str("id")]; if (!f) return { error: "Already removed." }; delete s.files![f.id]; log(s, me, "memory", `${nameOf(s, me)} removed ${f.name} from team memory`); return { ok: true }; });
@@ -483,14 +490,14 @@ async function command(ctx: Ctx, me: string, cid: string, m: Msg, text: string):
       return mutate(ctx.slug, (s) => {
         const ch = chanOf(s, cid);
         ch.goal = arg;
-        const b = arg.match(/budget\s*(?:of\s*)?(HK\$|US\$|\$|€|£)?\s*([\d.,]+)\s*(k|m)?/i);
+        const b = arg.match(/(?:budget|预算)\s*(?:of\s*)?(HK\$|US\$|\$|€|£)?\s*([\d.,]+)\s*(k|m)?/i);
         if (b) {
           ch.caps.budget = Number(b[2].replace(/,/g, "")) * (b[3]?.toLowerCase() === "k" ? 1000 : b[3]?.toLowerCase() === "m" ? 1e6 : 1);
           ch.caps.currency = b[1] || ch.caps.currency || "$";
         }
         if (!ch.ownerId) ch.ownerId = me;
-        sys(s, ch.id, `${nameOf(s, me)} set the goal: ${arg}${ch.caps.budget ? ` · budget cap ${money(ch.caps.budget, ch.caps.currency)}` : ""}`);
-        log(s, me, "goal", `Goal set: ${arg}`);
+        sys(s, ch.id, L(s, `${nameOf(s, me)} set the goal: ${arg}${ch.caps.budget ? ` · budget cap ${money(ch.caps.budget, ch.caps.currency)}` : ""}`, `${nameOf(s, me)} 设定了目标：${arg}${ch.caps.budget ? ` · 预算上限 ${money(ch.caps.budget, ch.caps.currency)}` : ""}`));
+        log(s, me, "goal", L(s, `Goal set: ${arg}`, `设定目标：${arg}`));
         runRules(s, ch.id, me);
         return { ok: true };
       });
@@ -507,7 +514,8 @@ async function command(ctx: Ctx, me: string, cid: string, m: Msg, text: string):
 
 // ------------------------------------------------------------------ split into sub-threads
 async function proposeSplit(ctx: Ctx, me: string, cid: string, m: Msg, arg: string) {
-  let tasks = arg.split(/[,;|]|\band\b/).map((x) => x.trim().toLowerCase().replace(/[^\w\s-]/g, "")).filter(Boolean).slice(0, 5);
+  // Chinese task words (推广、定价和开发) map to the same task keys the English demo uses.
+  let tasks = arg.split(/[,;|、，；]|和|与|及|以及|\band\b/).map((x) => ZH_TASKS.find(([re]) => re.test(x))?.[1] || x.trim().toLowerCase().replace(/[^\w\s-]/g, "")).filter(Boolean).slice(0, 5);
   await agentSay(ctx, "coordinator", cid, async () => {
     if (!tasks.length) {
       const s = (await load(ctx.slug))!.state;
@@ -517,15 +525,15 @@ async function proposeSplit(ctx: Ctx, me: string, cid: string, m: Msg, arg: stri
     }
     const s = (await load(ctx.slug))!.state;
     const ppl = Object.values(s.people).sort((a, b) => a.joinedAt - b.joinedAt);
-    const items = tasks.map((t, i) => ({ name: t.replace(/\s+/g, "-"), task: t, owner: s.template === "demo" && /growth/.test(t) && s.people.lia ? "lia" : s.template === "demo" && /pricing|build|code/.test(t) && s.people.utku ? "utku" : ppl.length ? ppl[i % ppl.length].id : me }));
-    return { text: `Here's how I'd split this. Each sub-thread gets an agent and an owner.`, card: { type: "split", items, state: "pending", channel: chanOf(s, cid).id, parent: s.conts[cid]?.type === "thread" ? cid : null } };
+    const items = tasks.map((t, i) => ({ name: (isZh(s) && zhLabel(t)) || t.replace(/\s+/g, "-"), task: t, owner: s.template === "demo" && /growth/.test(t) && s.people.lia ? "lia" : s.template === "demo" && /pricing|build|code/.test(t) && s.people.utku ? "utku" : ppl.length ? ppl[i % ppl.length].id : me }));
+    return { text: L(s, `Here's how I'd split this. Each sub-thread gets an agent and an owner.`, "我建议这样拆分。每个子频道都配一个智能体和一位负责人。"), card: { type: "split", items, state: "pending", channel: chanOf(s, cid).id, parent: s.conts[cid]?.type === "thread" ? cid : null } };
   }, { replyTo: m.id }, 900);
 }
 
 /** Split dialog: the person already chose names, tasks and owners, so create the sub-threads right away. */
 async function splitNow(ctx: Ctx, me: string, cid: string, raw: { name: string; task: string; owner: string; deadline?: string }[]) {
   const items = raw
-    .map((it) => ({ name: String(it.name || "").trim().toLowerCase().replace(/[^\w\s-]/g, "").replace(/\s+/g, "-").slice(0, 24), task: String(it.task || it.name || "").trim().slice(0, 80), owner: String(it.owner || me), deadline: String(it.deadline || "").trim().slice(0, 24) || null }))
+    .map((it) => ({ name: String(it.name || "").trim().toLowerCase().replace(/[^\w\s\u4e00-\u9fff-]/g, "").replace(/\s+/g, "-").slice(0, 24), task: String(it.task || it.name || "").trim().slice(0, 80), owner: String(it.owner || me), deadline: String(it.deadline || "").trim().slice(0, 24) || null }))
     .filter((it) => it.name)
     .slice(0, 6);
   if (!items.length) return { error: "Add at least one sub-thread." };
@@ -534,7 +542,7 @@ async function splitNow(ctx: Ctx, me: string, cid: string, raw: { name: string; 
     if (!ch) return null;
     for (const it of items) if (!s.people[it.owner]) it.owner = me;
     const under = s.conts[cid]?.type === "thread" ? cid : ch.id;
-    return post(s, under, { atype: "person", author: me, text: `Split into ${items.map((i) => i.name).join(", ")}`, card: { type: "split", items, state: "pending", channel: ch.id, parent: under === ch.id ? null : under } });
+    return post(s, under, { atype: "person", author: me, text: L(s, `Split into ${items.map((i) => i.name).join(", ")}`, `拆分为 ${items.map((i) => i.name).join("、")}`), card: { type: "split", items, state: "pending", channel: ch.id, parent: under === ch.id ? null : under } });
   });
   if (!m) return { error: "Channel not found." };
   return confirmSplit(ctx, me, m.id);
@@ -559,17 +567,21 @@ async function confirmSplit(ctx: Ctx, me: string, msgId: string) {
       while (threads(s).some((t) => t.name === nm)) nm = `${it.name}-${n++}`;
       const tid = uid(s, "t");
       const aid = uid(s, "a");
-      s.agents[aid] = { id: aid, name: `${h} Agent`, handle: h, task: it.task, threadId: tid, ownerId: it.owner, model: null, instructions: "", replyMode: s.template === "demo" && /pricing/.test(it.task) ? "relevant" : "mention", status: "working", instr: {} };
+      s.agents[aid] = { id: aid, name: agentName(s, h), handle: h, task: it.task, threadId: tid, ownerId: it.owner, model: null, instructions: "", replyMode: s.template === "demo" && /pricing/.test(it.task) ? "relevant" : "mention", status: "working", instr: {} };
       s.conts[tid] = { id: tid, type: "thread", channelId: c.channel, name: nm, task: it.task, ownerKind: "person", ownerId: it.owner, status: "working", deadline: it.deadline || null, agents: [aid], people: [it.owner], findings: [], messages: [], parentId: parent };
       // keep a sub-thread's children right after it in the sidebar order
       const sibs = parent ? [parent, ...descendants(s, parent).map((d) => d.id)] : [];
       const at = sibs.length ? Math.max(...sibs.map((id) => s.threadOrder.indexOf(id))) + 1 : s.threadOrder.length;
       s.threadOrder.splice(at, 0, tid);
-      sys(s, tid, `Sub-thread of ${parent ? "↳ " + (s.conts[parent] as Thread).name : "#" + (s.conts[c.channel] as Channel).name}, created by ${nameOf(s, me)}. It reads its parent's decisions; its siblings don't read its own. Owner: ${nameOf(s, it.owner)}. Agent: ${h} Agent.${s.template === "demo" ? "" : ` It waits for your instructions: tell it here what to work on, no @ needed.`}`);
+      const up = parent ? "↳ " + (s.conts[parent] as Thread).name : "#" + (s.conts[c.channel] as Channel).name;
+      sys(s, tid, L(s, `Sub-thread of ${up}, created by ${nameOf(s, me)}. It reads its parent's decisions; its siblings don't read its own. Owner: ${nameOf(s, it.owner)}. Agent: ${s.agents[aid].name}.${s.template === "demo" ? "" : ` It waits for your instructions: tell it here what to work on, no @ needed.`}`,
+        `${up} 的子频道，由 ${nameOf(s, me)} 创建。它会读取上级的决策；同级子频道读不到它的内容。负责人：${nameOf(s, it.owner)}。智能体：${s.agents[aid].name}。${s.template === "demo" ? "" : "它会等你的指令：直接在这里说要做什么，不用 @。"}`));
       out.push({ tid, aid });
     }
-    sys(s, home, `${nameOf(s, me)} confirmed the split: ${out.map((o) => "#" + (s.conts[o.tid] as Thread).name).join(", ")}`, { card: { type: "threads", ids: out.map((o) => o.tid) } });
-    log(s, me, "split", `${nameOf(s, me)} split ${parent ? "↳ " + (s.conts[parent] as Thread).name : "#" + (s.conts[c.channel] as Channel).name} into ${out.map((o) => "#" + (s.conts[o.tid] as Thread).name).join(", ")}`);
+    const made = out.map((o) => "#" + (s.conts[o.tid] as Thread).name);
+    const from = parent ? "↳ " + (s.conts[parent] as Thread).name : "#" + (s.conts[c.channel] as Channel).name;
+    sys(s, home, L(s, `${nameOf(s, me)} confirmed the split: ${made.join(", ")}`, `${nameOf(s, me)} 确认了拆分：${made.join("、")}`), { card: { type: "threads", ids: out.map((o) => o.tid) } });
+    log(s, me, "split", L(s, `${nameOf(s, me)} split ${from} into ${made.join(", ")}`, `${nameOf(s, me)} 把 ${from} 拆分为 ${made.join("、")}`));
     return out;
   });
   if (!made) return { error: "That split was already handled." };
@@ -584,19 +596,20 @@ async function confirmSplit(ctx: Ctx, me: string, msgId: string) {
 async function firstPass(ctx: Ctx, aid: string, tid: string, i: number) {
   const s0 = (await load(ctx.slug))!.state;
   const a = s0.agents[aid];
-  const fixtures = s0.template === "demo" ? FIXTURES : s0.template === "build" ? BUILD_FIXTURES : {};
+  const fixtures = s0.template === "demo" ? (isZh(s0) ? FIXTURES_ZH : FIXTURES) : s0.template === "build" ? BUILD_FIXTURES : {};
+  const label = (s0.conts[tid] as Thread)?.name || a.task;
   const fixKey = Object.keys(fixtures).find((k) => a.task.includes(k));
   const isTry = ctx.slug.startsWith("try-");
   if (s0.template === "demo" && /\b(build|code)/.test(a.task)) return codeAgentFirstPass(ctx, aid, tid, i, isTry);
   const delay = s0.template === "demo" && fixKey === "pricing" ? Number(process.env.DEMO_PRICING_DELAY_MS || (isTry ? 7000 : 18000)) : 600 + i * 500;
   await sleep(300 + i * 300);
-  await agentSay(ctx, aid, tid, async () => ({ text: `Starting on ${a.task}. I'll post findings here as cards you can approve.` }), {}, 400);
+  await agentSay(ctx, aid, tid, async () => ({ text: L(s0, `Starting on ${a.task}. I'll post findings here as cards you can approve.`, `开始处理「${label}」。我会把结论做成卡片发在这里，等你批准。`) }), {}, 400);
   await agentSay(ctx, aid, tid, async () => {
-    if (fixKey) return { text: `First pass on ${a.task}:`, findings: fixtures[fixKey].map((f) => ({ ...f })), fixture: true };
+    if (fixKey) return { text: L(s0, `First pass on ${a.task}:`, `「${label}」的初步方案：`), findings: fixtures[fixKey].map((f) => ({ ...f })), fixture: true };
     const s = (await load(ctx.slug))!.state;
     const j = parseJSON<FindingIn[]>(await callModel(ctx, a, agentSystem(s, a), `Produce first-pass findings for your sub-thread "${a.task}". Reply ONLY with a JSON array of 2-3 objects: {"kind":"Decision|Recommendation|Risk|Open question","text":"one concrete sentence under 25 words","tag":"budget" or null,"amount": number or null,"suggest":{"verdict":"keep|reject","why":"under 12 words"}}. Use tag "budget" with an amount only when the finding spends money from the team budget. For "suggest", review it like a critical teammate, not its author: say reject when it is vague, repeats or contradicts an approved decision, is out of scope for the goal and deadline, or costs more than it returns. Do not default to keep. At least one of your findings should be a weaker option you would suggest rejecting. When people must pick between alternatives (option A or option B), return ONE card whose text is the question and add "options":["short option A","short option B"] (2-4 options); never put alternatives inside a single card text.${s.template === "build" ? " Don't propose spending money: the business-model and pitch-deck sub-threads own the budget, so use tag null." : ""}`, 700));
     const fs = Array.isArray(j) ? j.map(cleanFinding).filter(Boolean) as FindingIn[] : [];
-    return { text: `First pass on ${a.task}:`, findings: fs.length ? fs : [{ kind: "Recommendation", text: `First draft of the ${a.task} plan is ready for review.` }, { kind: "Open question", text: `What does success look like for ${a.task}?` }] };
+    return { text: L(s, `First pass on ${a.task}:`, `「${label}」的初步方案：`), findings: fs.length ? fs : [{ kind: "Recommendation", text: L(s, `First draft of the ${a.task} plan is ready for review.`, `「${label}」方案初稿已完成，等待审阅。`) }, { kind: "Open question", text: L(s, `What does success look like for ${a.task}?`, `「${label}」做到什么程度算成功？`) }] };
   }, {}, delay);
   if (s0.template === "demo" && fixKey === "pricing") ctx.bg(postAudienceChoice(ctx));
 }
@@ -608,8 +621,8 @@ async function postAudienceChoice(ctx: Ctx) {
   const g = Object.values(s.agents).find((a) => a.threadId && /growth/.test(a.task));
   if (!g?.threadId || Object.values(s.findings).some((f) => f.tag === "audience")) return;
   await agentSay(ctx, g.id, g.threadId, async () => ({
-    text: "One call changes every plan here, so I'd rather the team made it. Whatever you pick, every agent rewrites its work to match:",
-    findings: [{ ...AUDIENCE_CHOICE, options: [...AUDIENCE_CHOICE.options] }],
+    text: L(s, "One call changes every plan here, so I'd rather the team made it. Whatever you pick, every agent rewrites its work to match:", "这个决定会影响这里的每份方案，所以最好由团队来定。无论选哪个，每个智能体都会据此改写自己的工作："),
+    findings: [isZh(s) ? { ...AUDIENCE_CHOICE_ZH, options: [...AUDIENCE_CHOICE_ZH.options] } : { ...AUDIENCE_CHOICE, options: [...AUDIENCE_CHOICE.options] }],
     fixture: true,
     after: (st: ServerState, m: Msg) => { for (const id of (m.card?.ids as string[]) || []) if (st.findings[id]) st.findings[id].pin = true; },
   }), {}, 900);
@@ -618,7 +631,7 @@ async function postAudienceChoice(ctx: Ctx) {
 // ------------------------------------------------------------------ ripple: one approval, every agent updates
 /** Decisions that reshape other threads: an answered choice card, or a demo decision with a script. */
 function ripplePlan(s: ServerState, d: Finding) {
-  const scripted = s.template === "demo" && d.tag === "audience" && /HKU first/i.test(d.text);
+  const scripted = s.template === "demo" && d.tag === "audience" && /HKU first|港大优先/i.test(d.text);
   // Live ripples need a model: a key a member saved here, or the server's. The scripted demo keeps its own fixed flow,
   // and budget approvals already have their own re-plan.
   const live = !scripted && s.template !== "demo" && d.tag !== "budget" && canCallModel(s);
@@ -636,7 +649,7 @@ function ripplePlan(s: ServerState, d: Finding) {
 
 /** A decision as people say it: the picked option for a choice card, otherwise its text, trimmed. */
 function shortDecision(d: Finding) {
-  const t = d.picked || (d.chosen ? d.text.replace(/^.*?:\s*/, "") : d.text);
+  const t = d.picked || (d.chosen ? d.text.replace(/^.*?[:：]\s*/, "") : d.text);
   return t.length > 80 ? t.slice(0, 78).replace(/\s+\S*$/, "") + "…" : t;
 }
 
@@ -683,7 +696,7 @@ async function rippleAgent(ctx: Ctx, aid: string, did: string, scripted: boolean
   await mutate(ctx.slug, (st) => { (st.typing[tid] ||= []).includes(aid) || st.typing[tid].push(aid); });
   if (scripted) {
     const key = Object.keys(AUDIENCE_RIPPLE).find((k) => a.task.includes(k))!;
-    const sc = AUDIENCE_RIPPLE[key];
+    const sc = (isZh(s) ? AUDIENCE_RIPPLE_ZH : AUDIENCE_RIPPLE)[key];
     reply = sc.reply;
     for (const r of sc.replace) { const f = open.find((x) => r.match.test(x.text)); if (f) changes.push({ id: f.id, text: r.text, tag: r.tag, amount: r.amount }); }
     add = (sc.add || []).map((x) => ({ ...x }));
@@ -705,7 +718,8 @@ async function rippleAgent(ctx: Ctx, aid: string, did: string, scripted: boolean
     // Once every agent has answered, say so on the decision's thread (only if something changed).
     const rows = d1.ripple.rows;
     const n = rows.filter((r) => r.state === "updated").length;
-    if (rows.every((r) => r.state !== "revising") && n) sys(st, d1.tid, `${nameOf(st, d1.decidedBy)} approved this. ${n} agent${n > 1 ? "s" : ""} updated ${n > 1 ? "their" : "its"} work to match: ${rows.filter((r) => r.state === "updated").map((r) => "↳ " + (st.conts[r.tid] as Thread).name).join(", ")}.`);
+    const upd = rows.filter((r) => r.state === "updated").map((r) => "↳ " + (st.conts[r.tid] as Thread).name);
+    if (rows.every((r) => r.state !== "revising") && n) sys(st, d1.tid, L(st, `${nameOf(st, d1.decidedBy)} approved this. ${n} agent${n > 1 ? "s" : ""} updated ${n > 1 ? "their" : "its"} work to match: ${upd.join(", ")}.`, `${nameOf(st, d1.decidedBy)} 批准了这一项。${n} 个智能体已据此更新工作：${upd.join("、")}。`));
   };
   if (!changes.length && !add.length) {
     await mutate(ctx.slug, (st) => { st.typing[tid] = (st.typing[tid] || []).filter((x) => x !== aid); setRow(st, "unchanged", []); });
@@ -713,10 +727,10 @@ async function rippleAgent(ctx: Ctx, aid: string, did: string, scripted: boolean
   }
   const findings: FindingIn[] = [...changes.map((c) => ({ kind: "Recommendation", text: c.text, tag: c.tag, amount: c.amount })), ...add];
   await agentSay(ctx, aid, a.threadId, async () => ({
-    text: `${by} approved “${short}”. ${reply || "Updated my drafts to match."}`,
+    text: L(s, `${by} approved “${short}”. ${reply || "Updated my drafts to match."}`, `${by} 批准了“${short}”。${reply || "我已据此更新草案。"}`),
     findings,
     fixture: scripted,
-    replaces: { ids: changes.map((c) => c.id), reason: `updated after ${by} approved “${short}”` },
+    replaces: { ids: changes.map((c) => c.id), reason: L(s, `updated after ${by} approved “${short}”`, `${by} 批准“${short}”后已更新`) },
     after: (st: ServerState, m: Msg) => {
       const ids = (m.card?.ids as string[]) || [];
       for (const id of ids) if (st.findings[id]) { st.findings[id].because = did; st.findings[id].suggest = null; }
@@ -733,7 +747,7 @@ async function agentRespond(ctx: Ctx, aid: string, m: Msg, fromCid: string, here
   if (!a) return;
   if (a.builtin === "coordinator" || !a.threadId) return roomAgentRespond(ctx, aid, m, fromCid);
   const where = a.threadId;
-  if (a.status === "paused") return agentSay(ctx, aid, where, async () => ({ text: "I'm paused until the instruction conflict above is resolved." }), { replyTo: m.id }, 400);
+  if (a.status === "paused") return agentSay(ctx, aid, where, async () => ({ text: L(s, "I'm paused until the instruction conflict above is resolved.", "在上面的指令冲突解决之前，我先暂停。") }), { replyTo: m.id }, 400);
   // instruction conflicts (two people, opposite instructions)
   const tps = topics(m.text);
   for (const tp of tps) {
@@ -741,7 +755,7 @@ async function agentRespond(ctx: Ctx, aid: string, m: Msg, fromCid: string, here
     if (prev && prev.value !== tp.value && prev.by !== m.author) {
       await mutate(ctx.slug, (st) => { st.agents[aid].status = "paused"; });
       return agentSay(ctx, aid, where, async () => ({
-        text: `I've stopped. I got two different instructions about ${tp.tag}. Which one should I follow?`,
+        text: L(s, `I've stopped. I got two different instructions about ${tp.tag}. Which one should I follow?`, `我先停下了。关于 ${tp.tag}，我收到了两条不同的指令。该听哪一条？`),
         card: { type: "iconflict", agent: aid, tag: tp.tag, opts: [{ value: prev.value, by: prev.by, msg: prev.msg }, { value: tp.value, by: m.author, msg: m.id }], state: "open" },
       }), { replyTo: m.id }, 500);
     }
@@ -754,7 +768,7 @@ async function agentRespond(ctx: Ctx, aid: string, m: Msg, fromCid: string, here
   if (s.template === "build" && isCodeAgent(s, aid) && /["“'][^"”']{3,80}["”']/.test(m.text) && s.conts[where].messages.some((x) => x.card?.type === "code" && x.card.state === "open")) return codeAgentSteer(ctx, aid, m, fromCid);
   // "Joins in" agents answering a message in a parent chat reply right there, not in their sub-thread.
   const steered = !here && fromCid !== where ? { cid: fromCid, by: m.author! } : null;
-  if (steered) await mutate(ctx.slug, (st) => { sys(st, fromCid, `→ ${nameOf(st, m.author)} steered ${a.name} in #${(st.conts[where] as Thread).name}`, { card: { type: "jump", cid: where } }); });
+  if (steered) await mutate(ctx.slug, (st) => { sys(st, fromCid, L(st, `→ ${nameOf(st, m.author)} steered ${a.name} in #${(st.conts[where] as Thread).name}`, `→ ${nameOf(st, m.author)} 在 #${(st.conts[where] as Thread).name} 给 ${a.name} 下了新指令`), { card: { type: "jump", cid: where } }); });
   const clean = m.text.replace(/@\w+/g, "").trim();
   await agentSay(ctx, aid, here ? fromCid : where, async () => {
     const st = (await load(ctx.slug))!.state;
@@ -764,19 +778,24 @@ async function agentRespond(ctx: Ctx, aid: string, m: Msg, fromCid: string, here
     if (j?.reply) {
       const fs = (Array.isArray(j.findings) ? j.findings : j.finding ? [j.finding] : []).map(cleanFinding).filter(Boolean).slice(0, 3) as FindingIn[];
       const revTag = fs.find((f) => f.tag && mine.some((x) => x.tag === f.tag))?.tag;
-      return { text: String(j.reply), findings: fs, supersedeTag: revTag ?? undefined, supersedeReason: `revised after ${nameOf(st, m.author)} steered it` };
+      return { text: String(j.reply), findings: fs, supersedeTag: revTag ?? undefined, supersedeReason: L(st, `revised after ${nameOf(st, m.author)} steered it`, `${nameOf(st, m.author)} 下指令后已修改`) };
     }
     // scripted fallback
-    if (/growth/.test(a.task) && /hku/i.test(m.text)) {
-      return { text: `Got it, ${nameOf(st, m.author)}. Starting with HKU only and expanding once sign-ups hit 500. Budget stays ${money(35000)}.`, findings: [{ kind: "Recommendation", text: "Campus ambassadors at HKU first; expand to CUHK and HKUST once sign-ups hit 500", tag: "budget", amount: 35000 }], supersedeTag: "budget", supersedeReason: `revised after ${nameOf(st, m.author)} steered it` };
+    const steerWhy = L(st, `revised after ${nameOf(st, m.author)} steered it`, `${nameOf(st, m.author)} 下指令后已修改`);
+    if (/growth/.test(a.task) && /hku|港大/i.test(m.text)) {
+      return isZh(st)
+        ? { text: `收到，${nameOf(st, m.author)}。先只做港大，注册数到 500 再扩展。预算仍是 ${money(35000)}。`, findings: [{ kind: "Recommendation", text: "先在港大招募校园大使；注册数到 500 后再扩展到中大和科大", tag: "budget", amount: 35000 }], supersedeTag: "budget", supersedeReason: steerWhy }
+        : { text: `Got it, ${nameOf(st, m.author)}. Starting with HKU only and expanding once sign-ups hit 500. Budget stays ${money(35000)}.`, findings: [{ kind: "Recommendation", text: "Campus ambassadors at HKU first; expand to CUHK and HKUST once sign-ups hit 500", tag: "budget", amount: 35000 }], supersedeTag: "budget", supersedeReason: steerWhy };
     }
-    if (tps.length) return { text: `Got it. Updated my ${a.task} draft: ${tps.map((tp) => `${tp.tag} = ${tp.value}`).join(", ")}.`, findings: tps.map((tp) => ({ kind: "Decision", text: `${cap1(tp.tag)}: ${tp.value} (asked by ${nameOf(st, m.author)})`, tag: tp.tag })), supersedeTag: tps[0].tag };
+    const task = (st.conts[where] as Thread)?.name || a.task;
+    if (tps.length) return { text: L(st, `Got it. Updated my ${a.task} draft: ${tps.map((tp) => `${tp.tag} = ${tp.value}`).join(", ")}.`, `收到。已更新「${task}」草案：${tps.map((tp) => `${tp.tag} = ${tp.value}`).join("，")}。`), findings: tps.map((tp) => ({ kind: "Decision", text: L(st, `${cap1(tp.tag)}: ${tp.value} (asked by ${nameOf(st, m.author)})`, `${cap1(tp.tag)}：${tp.value}（${nameOf(st, m.author)} 要求）`), tag: tp.tag })), supersedeTag: tps[0].tag };
     // No model: turn a plain instruction into a card, with its cost if it names one.
     const cost = clean.match(/HK\$\s?([\d,.]+)\s*(k)?/i);
     const amount = cost ? Math.round(parseFloat(cost[1].replace(/,/g, "")) * (cost[2] ? 1000 : 1)) : null;
-    if (/\?\s*$/.test(clean) || clean.split(/\s+/).length < 4) return { text: `Noted. Tell me what you want on ${a.task} and I'll draft it as a card for ${nameOf(st, (st.conts[where] as Thread).ownerId)} to approve.` };
-    const text = cap1(clean.replace(/^(please|can you|could you|let'?s)\s+/i, "")).slice(0, 200);
-    return { text: `Drafted it as a card for ${nameOf(st, (st.conts[where] as Thread).ownerId)} to approve.`, findings: [{ kind: "Recommendation", text, tag: amount ? "budget" : null, amount }], supersedeTag: amount && mine.some((x) => x.tag === "budget") ? "budget" : undefined, supersedeReason: `revised after ${nameOf(st, m.author)} steered it` };
+    const own = nameOf(st, (st.conts[where] as Thread).ownerId);
+    if (/[?？]\s*$/.test(clean) || tooShort(clean, 4)) return { text: L(st, `Noted. Tell me what you want on ${a.task} and I'll draft it as a card for ${own} to approve.`, `记下了。告诉我「${task}」要做什么，我会写成卡片交给 ${own} 批准。`) };
+    const text = cap1(clean.replace(/^(please|can you|could you|let'?s)\s+/i, "").replace(/^(请|麻烦|帮我|我们)\s*/, "")).slice(0, 200);
+    return { text: L(st, `Drafted it as a card for ${own} to approve.`, `已写成卡片，等 ${own} 批准。`), findings: [{ kind: "Recommendation", text, tag: amount ? "budget" : null, amount }], supersedeTag: amount && mine.some((x) => x.tag === "budget") ? "budget" : undefined, supersedeReason: steerWhy };
   }, { replyTo: m.id, steeredFrom: steered }, 900);
 }
 
@@ -788,27 +807,30 @@ async function roomAgentRespond(ctx: Ctx, aid: string, m: Msg, cid: string) {
   const s = (await load(ctx.slug))!.state;
   const a = s.agents[aid];
   const text = m.text.replace(/@\w+/g, "").trim();
-  if (a.builtin === "coordinator" && /\bsplit\b/i.test(text)) {
-    const into = text.match(/into\s+(.+)$/i);
+  if (a.builtin === "coordinator" && /\bsplit\b|拆|分成/i.test(text)) {
+    const into = text.match(/into\s+(.+)$/i) || text.match(/(?:拆分?成|拆分为|分成|拆为)\s*[:：]?\s*(.+)$/);
     return proposeSplit(ctx, m.author!, cid, m, into ? into[1] : "");
   }
   const approved = Object.values(s.findings).filter((f) => f.status === "approved");
-  if (/plan|decid|status|agreed|so far|summar/i.test(text)) {
+  if (/plan|decid|status|agreed|so far|summar|计划|方案|决定|进展|状态|目前|总结/i.test(text)) {
     return agentSay(ctx, aid, cid, async () => {
       if (!approved.length) {
         const fl = Object.values((await load(ctx.slug))!.state.files || {}).filter((f) => !f.outdated).map((f) => f.name);
-        return { text: `Nothing has been approved yet, so there's no agreed plan. Approve findings with ✓ and I'll build the plan from those.${fl.length ? ` I've read ${fl.join(", ")} for context.` : ""}` };
+        return { text: L(s, `Nothing has been approved yet, so there's no agreed plan. Approve findings with ✓ and I'll build the plan from those.${fl.length ? ` I've read ${fl.join(", ")} for context.` : ""}`, `还没有任何内容获批，所以还没有定下来的计划。用 ✓ 批准卡片后，我会据此整理计划。${fl.length ? `我已读过 ${fl.join("、")} 作为背景。` : ""}`) };
       }
       const st = (await load(ctx.slug))!.state;
-      const raw = await callModel(ctx, a, `You are ${a.name} in Synapsis. Use ONLY the approved decisions below. Never add facts. Answer in 2 plain sentences.`, `Approved decisions:\n${approvedText(st)}\n\nQuestion from ${nameOf(st, m.author)}: ${m.text}`, 300);
+      const raw = await callModel(ctx, a, `You are ${a.name} in Synapsis. Use ONLY the approved decisions below. Never add facts. Answer in 2 plain sentences.${isZh(s) ? " Answer in Simplified Chinese." : ""}`, `Approved decisions:\n${approvedText(st)}\n\nQuestion from ${nameOf(st, m.author)}: ${m.text}`, 300);
       const ch = chanOf(st, cid);
       const total = approved.reduce((x, f) => x + (f.amount || 0), 0);
-      return { text: raw || `Here's the plan, built only from what the team approved: ${approved.map((f) => f.text.charAt(0).toLowerCase() + f.text.slice(1)).join("; ")}.${ch.caps.budget ? ` That's ${money(total, ch.caps.currency)} of the ${money(ch.caps.budget, ch.caps.currency)} budget.` : ""}${Object.values(st.files || {}).some((f) => !f.outdated) ? ` I also read ${Object.values(st.files || {}).filter((f) => !f.outdated).map((f) => f.name).join(", ")}.` : ""}`, card: planCard(st) };
+      const fnames = Object.values(st.files || {}).filter((f) => !f.outdated).map((f) => f.name);
+      if (!raw && isZh(st)) return { text: `这是计划，只根据团队已批准的内容整理：${approved.map((f) => f.text).join("；")}。${ch.caps.budget ? `共用去预算 ${money(total, ch.caps.currency)}，上限 ${money(ch.caps.budget, ch.caps.currency)}。` : ""}${fnames.length ? `我还读了 ${fnames.join("、")}。` : ""}`, card: planCard(st) };
+      return { text: raw || `Here's the plan, built only from what the team approved: ${approved.map((f) => f.text.charAt(0).toLowerCase() + f.text.slice(1)).join("; ")}.${ch.caps.budget ? ` That's ${money(total, ch.caps.currency)} of the ${money(ch.caps.budget, ch.caps.currency)} budget.` : ""}${fnames.length ? ` I also read ${fnames.join(", ")}.` : ""}`, card: planCard(st) };
     }, { replyTo: m.id }, 1000);
   }
   return agentSay(ctx, aid, cid, async () => {
     const st = (await load(ctx.slug))!.state;
     const raw = await callModel(ctx, a, agentSystem(st, a) + "\nAnswer in 1-3 short sentences.", `Recent messages:\n${recent(st, cid)}\n\nReply to ${nameOf(st, m.author)}: ${m.text}`, 400);
+    if (!raw && isZh(st)) return { text: a.builtin === "coordinator" ? "我可以把目标拆成子频道（试试“@Coordinator 拆成推广、定价和开发”），也能根据已批准的决策回答“我们的计划是什么？”。" : `记下了。我只根据团队已批准的决策工作；目前有 ${approved.length} 项。` };
     return { text: raw || (a.builtin === "coordinator" ? "I can split the goal into sub-threads (try “@Coordinator split this into growth and pricing”) and answer “what's our plan?” from approved decisions." : `Noted. I work from the team's approved decisions; right now there ${approved.length === 1 ? "is 1" : `are ${approved.length}`}.`) };
   }, { replyTo: m.id }, 900);
 }
@@ -843,17 +865,22 @@ async function revise(ctx: Ctx, aid: string, fid: string, becauseId: string | nu
   const ch = s.conts[f.channelId] as Channel;
   const left = ch.caps.budget ? ch.caps.budget - approvedBudget(s, f.channelId, aid) : null;
   const because = becauseId ? s.findings[becauseId] : null;
-  const lead = because ? `Team approved ${because.amount ? money(because.amount, ch.caps.currency) + " for " : ""}#${(s.conts[because.tid] as Thread).name}` : "Team decision changed";
+  const lead = because ? L(s, `Team approved ${because.amount ? money(because.amount, ch.caps.currency) + " for " : ""}#${(s.conts[because.tid] as Thread).name}`, `团队批准了 #${(s.conts[because.tid] as Thread).name}${because.amount ? ` 的 ${money(because.amount, ch.caps.currency)}` : ""}`) : L(s, "Team decision changed", "团队决策有变");
+  const overWhy = L(s, "over budget, replaced by a revised plan", "超出预算，已换成修改后的方案");
   await agentSay(ctx, aid, f.tid, async () => {
     const st = (await load(ctx.slug))!.state;
     const raw = await callModel(ctx, a, agentSystem(st, a), `The team just approved: "${because?.text || "a new decision"}". Your draft "${f.text}"${f.amount ? ` costs ${money(f.amount, ch.caps.currency)}` : ""} no longer fits.${left != null ? ` You have ${money(left, ch.caps.currency)} left.` : ""} Revise it. Reply ONLY with JSON {"reply":"1-2 sentences starting with what the team approved","finding":{"kind":"Recommendation","text":"one sentence under 25 words","tag":"${f.tag || "null"}","amount": number or null,"suggest":{"verdict":"keep|reject","why":"under 12 words"}}}. For "suggest", review it like a critical teammate, not its author: say reject when it is vague, repeats or contradicts an approved decision, is out of scope for the goal and deadline, or costs more than it returns. Do not default to keep.`, 400);
     const j = parseJSON<{ reply?: string; finding?: FindingIn }>(raw);
     const nf = cleanFinding(j?.finding);
-    if (j?.reply && nf) return { text: j.reply, findings: [nf], supersedeTag: f.tag, supersedeReason: "over budget, replaced by a revised plan" };
+    if (j?.reply && nf) return { text: j.reply, findings: [nf], supersedeTag: f.tag, supersedeReason: overWhy };
     const demo = /pricing/.test(a.task);
     const amt = left != null ? Math.max(0, left) : f.amount;
+    if (isZh(st)) {
+      const text = demo ? "学生定价试点：认证学生首月 8 折" : `缩小版：${f.text}`;
+      return { text: `${lead}，我这边还剩 ${amt != null ? money(amt, ch.caps.currency) : "更少的预算"}。修改为：${text}${amt ? `，${money(amt, ch.caps.currency)}` : ""}。`, findings: [{ kind: "Recommendation", text, tag: f.tag, amount: f.tag === "budget" ? amt : null }], supersedeTag: f.tag, supersedeReason: overWhy };
+    }
     const text = demo ? "Student pricing pilot: 20% off for verified students in month one" : `Scaled-down version: ${f.text.charAt(0).toLowerCase() + f.text.slice(1)}`;
-    return { text: `${lead}, so I have ${amt != null ? money(amt, ch.caps.currency) : "less room"}. Revised: ${text.charAt(0).toLowerCase() + text.slice(1)}${amt ? `, ${money(amt, ch.caps.currency)}` : ""}.`, findings: [{ kind: "Recommendation", text, tag: f.tag, amount: f.tag === "budget" ? amt : null }], supersedeTag: f.tag, supersedeReason: "over budget, replaced by a revised plan" };
+    return { text: `${lead}, so I have ${amt != null ? money(amt, ch.caps.currency) : "less room"}. Revised: ${text.charAt(0).toLowerCase() + text.slice(1)}${amt ? `, ${money(amt, ch.caps.currency)}` : ""}.`, findings: [{ kind: "Recommendation", text, tag: f.tag, amount: f.tag === "budget" ? amt : null }], supersedeTag: f.tag, supersedeReason: overWhy };
   }, {}, 1200);
 }
 
@@ -872,8 +899,8 @@ async function decide(ctx: Ctx, me: string, fids: string[], status: FindingStatu
       done.push(f);
     }
     if (!done.length) return { done: [] as Finding[] };
-    const verb = status === "approved" ? "approved" : status === "rejected" ? "rejected" : "skipped for now";
-    if (status !== "skipped") log(s, me, status, `${nameOf(s, me)} ${verb}: ${done.map((f) => `“${f.text}”`).join("; ")}`);
+    const verb = isZh(s) ? (status === "approved" ? "批准了" : status === "rejected" ? "否决了" : "暂时跳过") : status === "approved" ? "approved" : status === "rejected" ? "rejected" : "skipped for now";
+    if (status !== "skipped") log(s, me, status, `${nameOf(s, me)} ${verb}${isZh(s) ? "：" : ": "}${done.map((f) => `“${f.text}”`).join("; ")}`);
     new Set(done.map((f) => f.channelId)).forEach((c) => runRules(s, c, me));
     return { done };
   });
@@ -892,7 +919,7 @@ async function chooseOption(ctx: Ctx, me: string, fid: string, i: number) {
     const o = f?.options?.[i];
     if (!f || !o) return { error: "That option is gone." };
     if (f.status === "approved") return { error: "Already decided." };
-    f.text = `${f.text.replace(/[?:.\s]+$/, "")}: ${o}`.slice(0, 240);
+    f.text = (isZh(s) ? `${f.text.replace(/[?？:：。.\s]+$/, "")}：${o}` : `${f.text.replace(/[?:.\s]+$/, "")}: ${o}`).slice(0, 240);
     delete f.options;
     f.chosen = true;
     f.picked = o;
@@ -938,18 +965,18 @@ async function resolveConflict(ctx: Ctx, me: string, cidc: string, keep: string)
       if (!ch2) return { error: "Unknown option." };
       const fs = c.findingIds.map((id) => s.findings[id]).filter(Boolean);
       const plan = fs.find((f) => !s.agents[f.author] || !/\b(build|code)/.test(s.agents[f.author].task)) || fs[0];
-      if (keep === "later" && plan) { plan.text = "Referral codes for ambassadors in week 2, after launch"; plan.edited = true; }
+      if (keep === "later" && plan) { plan.text = L(s, "Referral codes for ambassadors in week 2, after launch", "上线后第二周再给校园大使推荐码"); plan.edited = true; }
       if (keep === "move") for (const t of threads(s)) if (t.channelId === c.channelId && t.deadline) t.deadline = "Wed";
-      c.resolution = keep === "later" ? "Launch without referral codes, add them in week 2" : "Moved launch to Wednesday so referral codes make it";
+      c.resolution = keep === "later" ? L(s, "Launch without referral codes, add them in week 2", "先不带推荐码上线，第二周再加") : L(s, "Moved launch to Wednesday so referral codes make it", "上线改到周三，让推荐码赶得上");
       // The plan item is the decision; the Code Agent's estimate was input to it, so it's marked handled, not approved.
       for (const f of fs) {
         if (f === plan) { if (f.status !== "approved") { f.status = "approved"; f.decidedBy = me; f.decidedAt = Date.now(); } }
-        else { f.status = "superseded"; f.reason = `handled · ${c.resolution.toLowerCase()}`; f.decidedBy = null; }
+        else { f.status = "superseded"; f.reason = L(s, `handled · ${c.resolution.toLowerCase()}`, `已处理 · ${c.resolution}`); f.decidedBy = null; }
       }
       c.state = "resolved";
       c.resolvedBy = me;
-      log(s, me, "conflict", `${nameOf(s, me)} resolved a time conflict: ${c.resolution}`);
-      sys(s, c.channelId, `${nameOf(s, me)} resolved the conflict: ${c.resolution}.`);
+      log(s, me, "conflict", L(s, `${nameOf(s, me)} resolved a time conflict: ${c.resolution}`, `${nameOf(s, me)} 解决了时间冲突：${c.resolution}`));
+      sys(s, c.channelId, L(s, `${nameOf(s, me)} resolved the conflict: ${c.resolution}.`, `${nameOf(s, me)} 解决了冲突：${c.resolution}。`));
       return { ok: true, revise: [] as string[], kept: null as Finding | null };
     }
     const k = s.findings[keep];
@@ -962,14 +989,14 @@ async function resolveConflict(ctx: Ctx, me: string, cidc: string, keep: string)
     if (c.kind === "budget") {
       const left = (ch.caps.budget || 0) - approvedBudget(s, ch.id);
       // The losing drafts leave the decision counts right away; their agents post a revised plan.
-      others.forEach((f) => { f.status = "rejected"; f.reason = `over budget · ${s.agents[f.author] ? nameOf(s, f.author) + " is re-planning" : "needs a smaller plan"}`; });
-      c.resolution = `Kept ${tn(k)}${others.length ? `, asked ${others.map((f) => nameOf(s, f.author)).join(", ")} to fit ${money(left, ch.caps.currency)}` : ""}`;
+      others.forEach((f) => { f.status = "rejected"; f.reason = isZh(s) ? `超出预算 · ${s.agents[f.author] ? nameOf(s, f.author) + " 正在重新规划" : "需要缩小方案"}` : `over budget · ${s.agents[f.author] ? nameOf(s, f.author) + " is re-planning" : "needs a smaller plan"}`; });
+      c.resolution = isZh(s) ? `保留 ${tn(k)}${others.length ? `，请 ${others.map((f) => nameOf(s, f.author)).join("、")} 控制在 ${money(left, ch.caps.currency)} 以内` : ""}` : `Kept ${tn(k)}${others.length ? `, asked ${others.map((f) => nameOf(s, f.author)).join(", ")} to fit ${money(left, ch.caps.currency)}` : ""}`;
     } else {
-      others.forEach((f) => { f.status = "rejected"; f.reason = `conflicted with ${tn(k)}; the team kept that`; });
-      c.resolution = `Kept ${tn(k)}`;
+      others.forEach((f) => { f.status = "rejected"; f.reason = L(s, `conflicted with ${tn(k)}; the team kept that`, `与 ${tn(k)} 冲突；团队保留了后者`); });
+      c.resolution = L(s, `Kept ${tn(k)}`, `保留 ${tn(k)}`);
     }
-    log(s, me, "conflict", `${nameOf(s, me)} resolved a ${c.kind} conflict: ${c.resolution}`);
-    sys(s, c.channelId, `${nameOf(s, me)} resolved the conflict: ${c.resolution}.`);
+    log(s, me, "conflict", L(s, `${nameOf(s, me)} resolved a ${c.kind} conflict: ${c.resolution}`, `${nameOf(s, me)} 解决了冲突：${c.resolution}`));
+    sys(s, c.channelId, L(s, `${nameOf(s, me)} resolved the conflict: ${c.resolution}.`, `${nameOf(s, me)} 解决了冲突：${c.resolution}。`));
     return { ok: true, revise: c.kind === "budget" ? others.filter((f) => s.agents[f.author]).map((f) => f.id) : [], kept: k };
   });
   if ("error" in res) return res;
@@ -1005,7 +1032,8 @@ async function resolveInstr(ctx: Ctx, me: string, msgId: string, i: number) {
   });
   if (!out) return { error: "That conflict was already resolved." };
   if ("error" in out) return out;
-  const said = await agentSay(ctx, out.aid, out.cid, async () => ({ text: `Thanks. Going with ${out.value}. Resuming work.`, findings: [{ kind: "Decision", text: `${cap1(out.tag)}: ${out.value} (chosen after a conflict)`, tag: out.tag }], supersedeTag: out.tag }), { replyTo: out.mid }, 500);
+  const zr = isZh((await load(ctx.slug))?.state);
+  const said = await agentSay(ctx, out.aid, out.cid, async () => ({ text: zr ? `谢谢。按 ${out.value} 来，继续工作。` : `Thanks. Going with ${out.value}. Resuming work.`, findings: [{ kind: "Decision", text: `${cap1(out.tag)}: ${out.value} (chosen after a conflict)`, tag: out.tag }], supersedeTag: out.tag }), { replyTo: out.mid }, 500);
   // The owner already chose, so the resulting decision goes straight into team memory.
   await mutate(ctx.slug, (s) => {
     for (const id of ((said.card?.ids as string[]) || [])) {
@@ -1024,13 +1052,14 @@ async function mergeThreads(ctx: Ctx, me: string, cid: string, tids: string[], s
     const ts = tids.map((id) => s.conts[id] as Thread).filter((t) => t?.type === "thread" && ancestors(s, t.id).includes(ch) && !t.merged);
     const groups = ts.map((t) => ({ tid: t.id, kept: t.findings.filter((id) => s.findings[id]?.status === "approved"), open: t.findings.filter((id) => ["draft", "skipped"].includes(s.findings[id]?.status)).length }));
     const into = (s.conts[ch].type === "thread" ? "↳ " : "#") + s.conts[ch].name;
-    const m = sys(s, ch, `${nameOf(s, me)} merged ${ts.length ? ts.map((t) => "↳ " + t.name).join(", ") : scope} into ${into}. ${summary}`, { card: { type: "merged", groups, by: me } });
+    const what = ts.length ? ts.map((t) => "↳ " + t.name).join(isZh(s) ? "、" : ", ") : scope;
+    const m = sys(s, ch, L(s, `${nameOf(s, me)} merged ${what} into ${into}. ${summary}`, `${nameOf(s, me)} 把 ${what} 合并回 ${into}。${summary}`), { card: { type: "merged", groups, by: me } });
     for (const t of ts) {
       t.merged = { by: me, at: Date.now(), msg: m.id };
       t.status = "done";
-      sys(s, t.id, `${nameOf(s, me)} merged this sub-thread into ${into}. Its decisions live in team memory.`);
+      sys(s, t.id, L(s, `${nameOf(s, me)} merged this sub-thread into ${into}. Its decisions live in team memory.`, `${nameOf(s, me)} 把这个子频道合并回 ${into}。它的决策已存入团队记忆。`));
     }
-    log(s, me, "merge", `${nameOf(s, me)} merged ${ts.length ? ts.map((t) => "↳ " + t.name).join(", ") : scope} into ${into}: ${summary}`);
+    log(s, me, "merge", L(s, `${nameOf(s, me)} merged ${what} into ${into}: ${summary}`, `${nameOf(s, me)} 把 ${what} 合并回 ${into}：${summary}`));
     return { ok: true as const, ch, tids: ts.map((t) => t.id) };
   });
   if (res.ok) for (const tid of res.tids) ctx.bg(handoff(ctx, tid, res.ch));
@@ -1068,24 +1097,25 @@ ${recent(s, tid, 30)}
 
 Reply ONLY with JSON: {"summary":"2 sentences: what this sub-thread set out to do and where it landed","points":["3-5 points, each under 20 words: decisions with their reasons, constraints the parent must keep in mind, and what is still open"]}`, 700);
   const j = parseJSON<{ summary?: string; points?: string[] }>(raw);
-  const summary = j?.summary ? String(j.summary) : `↳ ${t.name} worked on ${t.task}. ${kept.length} decision${kept.length === 1 ? "" : "s"} approved, ${open.length} still open.`;
+  const zh = isZh(s);
+  const summary = j?.summary ? String(j.summary) : zh ? `这个子频道有 ${kept.length} 项决策获批，${open.length} 项仍待定。` : `↳ ${t.name} worked on ${t.task}. ${kept.length} decision${kept.length === 1 ? "" : "s"} approved, ${open.length} still open.`;
   const points = Array.isArray(j?.points) && j!.points.length ? j!.points.map(String).slice(0, 6)
-    : [...kept.map((f) => `Decided: ${f.text}${f.amount ? ` (${money(f.amount)})` : ""}`), ...open.map((f) => `Still open: ${f.text}`), ...dropped.slice(0, 2).map((f) => `Ruled out: ${f.text}`)].slice(0, 6);
+    : [...kept.map((f) => `${zh ? "已定：" : "Decided: "}${f.text}${f.amount ? ` (${money(f.amount)})` : ""}`), ...open.map((f) => `${zh ? "待定：" : "Still open: "}${f.text}`), ...dropped.slice(0, 2).map((f) => `${zh ? "已排除：" : "Ruled out: "}${f.text}`)].slice(0, 6);
   const body = `${summary}
 ${points.map((p) => `• ${p}`).join("\n")}`;
   await agentSay(ctx, a.id, into, async () => ({
-    text: `Handoff from ↳ ${t.name}:
+    text: `${zh ? "交接自" : "Handoff from"} ↳ ${t.name}${zh ? "：" : ":"}
 ${body}`,
     after: (st: ServerState) => {
       const files = (st.files ||= {});
       const id = uid(st, "file");
-      const text = `# Handoff from ↳ ${t.name}
+      const text = `# ${zh ? "交接自" : "Handoff from"} ↳ ${t.name}
 
 ${body}
 `;
       files[id] = { id, kind: "note", name: `handoff-${t.name}.md`, text, size: text.length, addedBy: a.id, at: Date.now(), scope: st.conts[into].type === "thread" ? into : null };
       for (const x of all) for (const aid of x.agents) if (st.agents[aid]) st.agents[aid].status = "idle";
-      log(st, a.id, "memory", `${a.name} handed off ↳ ${t.name} to ${where}; saved to memory`);
+      log(st, a.id, "memory", L(st, `${a.name} handed off ↳ ${t.name} to ${where}; saved to memory`, `${a.name} 把 ↳ ${t.name} 交接给 ${where}，已存入记忆`));
     },
   }), {}, 900);
 }
@@ -1200,9 +1230,10 @@ async function createAgent(ctx: Ctx, me: string, b: Record<string, unknown>) {
     let n = 2;
     while (byHandle(s, h)) h = cap1(name) + n++;
     const id = uid(s, "a");
-    s.agents[id] = { id, name: `${h} Agent`, handle: h, task: String(b.task || `helping the team (${h.toLowerCase()})`).slice(0, 80), threadId: null, ownerId: me, model: String(b.model || "").trim() || null, instructions: String(b.instructions || "").slice(0, 600), replyMode: b.replyMode === "relevant" ? "relevant" : "mention", status: "idle", instr: {} };
-    sys(s, s.channelOrder[0], `${nameOf(s, me)} added ${h} Agent${s.agents[id].model ? ` (${s.agents[id].model})` : ""}. It starts from the team's approved decisions only.`);
-    log(s, me, "agent", `${nameOf(s, me)} added ${h} Agent`);
+    s.agents[id] = { id, name: agentName(s, h), handle: h, task: String(b.task || `helping the team (${h.toLowerCase()})`).slice(0, 80), threadId: null, ownerId: me, model: String(b.model || "").trim() || null, instructions: String(b.instructions || "").slice(0, 600), replyMode: b.replyMode === "relevant" ? "relevant" : "mention", status: "idle", instr: {} };
+    const an = s.agents[id].name;
+    sys(s, s.channelOrder[0], L(s, `${nameOf(s, me)} added ${an}${s.agents[id].model ? ` (${s.agents[id].model})` : ""}. It starts from the team's approved decisions only.`, `${nameOf(s, me)} 添加了${an}${s.agents[id].model ? `（${s.agents[id].model}）` : ""}。它只从团队已批准的决策开始。`));
+    log(s, me, "agent", L(s, `${nameOf(s, me)} added ${an}`, `${nameOf(s, me)} 添加了${an}`));
     return { ok: true, aid: id, handle: h };
   });
   return out;
@@ -1230,28 +1261,29 @@ async function reset(ctx: Ctx, me: string) {
   const row = await load(ctx.slug);
   if (!row) return { error: "Server not found." };
   if (row.state.template === "blank") return { error: "Only demo servers can be reset." };
-  const fresh = newServer(ctx.slug, row.state.template, row.state.name);
+  const fresh = newServer(ctx.slug, row.state.template, row.state.name, row.state.lang || "en");
   fresh.secrets = row.state.secrets;
   for (const p of Object.values(row.state.people)) if (!fresh.people[p.id]) fresh.people[p.id] = { ...p, lastSeen: 0 };
   await mutate(ctx.slug, (s) => {
     Object.assign(s, fresh);
-    sys(s, "launch", `${nameOf(s, me)} reset the demo server.`);
+    sys(s, "launch", L(s, `${nameOf(s, me)} reset the demo server.`, `${nameOf(s, me)} 重置了演示空间。`));
   });
   return { ok: true };
 }
 
 /** /try: give a visitor their own copy of the demo with sub-threads already running. */
-export async function makeTryServer() {
-  const slug = `try-${Math.random().toString(36).slice(2, 8)}`;
-  await create(newServer(slug, "demo"));
+export async function makeTryServer(lang: "en" | "zh" = "en") {
+  const zh = lang === "zh";
+  const slug = `try-${zh ? "zh-" : ""}${Math.random().toString(36).slice(2, 8)}`;
+  await create(newServer(slug, "demo", undefined, lang));
   const ctx = new Ctx(slug);
-  const m = await mutate(slug, (s) => post(s, "launch", { atype: "person", author: "lia", text: "@Coordinator split this into growth, pricing and build" }));
+  const m = await mutate(slug, (s) => post(s, "launch", { atype: "person", author: "lia", text: zh ? "@Coordinator 拆成推广、定价和开发" : "@Coordinator split this into growth, pricing and build" }));
   const items = [
-    { name: "growth", task: "growth", owner: "lia" },
-    { name: "pricing", task: "pricing", owner: "utku" },
-    { name: "build", task: "build", owner: "utku" },
+    { name: zh ? "推广" : "growth", task: "growth", owner: "lia" },
+    { name: zh ? "定价" : "pricing", task: "pricing", owner: "utku" },
+    { name: zh ? "开发" : "build", task: "build", owner: "utku" },
   ];
-  const sm = await mutate(slug, (s) => post(s, "launch", { atype: "agent", author: "coordinator", text: "Here's how I'd split this. Each sub-thread gets an agent and an owner.", replyTo: m.id, card: { type: "split", items, state: "pending", channel: "launch" } }));
+  const sm = await mutate(slug, (s) => post(s, "launch", { atype: "agent", author: "coordinator", text: zh ? "我建议这样拆分。每个子频道都配一个智能体和一位负责人。" : "Here's how I'd split this. Each sub-thread gets an agent and an owner.", replyTo: m.id, card: { type: "split", items, state: "pending", channel: "launch" } }));
   await confirmSplit(ctx, "lia", sm.id);
   return { slug, ctx };
 }
@@ -1264,14 +1296,15 @@ const codeAgentOf = (s: ServerState, channelId: string) => Object.values(s.agent
 /** Reads the team's drafts against the repo and flags anything that can't be built in time. */
 async function codeAgentFirstPass(ctx: Ctx, aid: string, tid: string, i: number, isTry: boolean) {
   await sleep(300 + i * 300);
-  await agentSay(ctx, aid, tid, async () => ({ text: "Watching the team's decisions. I'll check what can be built before launch, and ship approved ones as pull requests." }), {}, 400);
+  const zh = isZh((await load(ctx.slug))?.state);
+  await agentSay(ctx, aid, tid, async () => ({ text: zh ? "我在关注团队的决策。我会检查哪些能在上线前做出来，并把获批的内容以 PR 的形式交付。" : "Watching the team's decisions. I'll check what can be built before launch, and ship approved ones as pull requests." }), {}, 400);
   await sleep(Number(process.env.DEMO_BUILD_DELAY_MS || (isTry ? 3500 : 6000)));
   const s0 = (await load(ctx.slug))!.state;
   const ref = Object.values(s0.findings).find((f) => f.tag === "referrals" && (f.status === "draft" || f.status === "skipped"));
   if (!ref) return;
   await agentSay(ctx, aid, tid, async () => ({
-    text: `Checked the repo against the drafts. One of them won't make launch:`,
-    findings: [{ kind: "Risk", text: "No referral system exists yet. Referral codes need about 6 days to build", tag: "referrals" }],
+    text: zh ? "对照草案检查了代码库。其中一项赶不上上线：" : `Checked the repo against the drafts. One of them won't make launch:`,
+    findings: [{ kind: "Risk", text: zh ? "目前还没有推荐系统。做推荐码大约需要 6 天" : "No referral system exists yet. Referral codes need about 6 days to build", tag: "referrals" }],
     fixture: true,
     after: (s: ServerState, m: Msg) => {
       const mine = ((m.card?.ids as string[]) || [])[0];
@@ -1280,12 +1313,12 @@ async function codeAgentFirstPass(ctx: Ctx, aid: string, tid: string, i: number,
       const launch = (s.conts[r.tid] as Thread)?.deadline || "Fri";
       const c: Conflict = {
         id: uid(s, "c"), channelId: r.channelId, kind: "time", tag: "referrals", findingIds: [r.id, mine], msgIds: [], state: "open",
-        note: `Referral codes need about 6 days to build. Launch is ${/^fri/i.test(launch) ? "Friday, in 3 days" : launch}`,
-        choices: [{ id: "later", label: "Launch without, add in week 2" }, { id: "move", label: "Move launch to Wed" }],
+        note: zh ? `推荐码大约需要 6 天才能做好，但${/^fri/i.test(launch) ? "周五（3 天后）" : launch}就要上线` : `Referral codes need about 6 days to build. Launch is ${/^fri/i.test(launch) ? "Friday, in 3 days" : launch}`,
+        choices: zh ? [{ id: "later", label: "先不带推荐码上线，第二周再加" }, { id: "move", label: "上线改到周三" }] : [{ id: "later", label: "Launch without, add in week 2" }, { id: "move", label: "Move launch to Wed" }],
         createdAt: Date.now(),
       };
       s.conflicts[c.id] = c;
-      for (const cid of new Set([r.channelId, r.tid, tid])) c.msgIds.push(sys(s, cid, "Time conflict", { card: { type: "conflict", id: c.id } }).id);
+      for (const cid of new Set([r.channelId, r.tid, tid])) c.msgIds.push(sys(s, cid, zh ? "时间冲突" : "Time conflict", { card: { type: "conflict", id: c.id } }).id);
     },
   }), {}, 900);
 }
@@ -1297,17 +1330,17 @@ async function maybeShip(ctx: Ctx, approved: Finding[]) {
   for (const f of approved) {
     const t = s.conts[f.tid] as Thread;
     if (!t || f.tag !== "budget") continue;
-    if (!(/pricing/.test(t.task) && /student/i.test(f.text))) continue;
+    if (!(/pricing/.test(t.task) && /student|学生/i.test(f.text))) continue;
     const code = codeAgentOf(s, f.channelId);
     if (!code?.threadId) continue;
     const already = Object.values(s.conts).some((c) => c.messages.some((m) => m.card?.type === "code" && m.card.fid === f.id));
     if (already) continue;
     const ch = s.conts[f.channelId] as Channel;
-    await mutate(ctx.slug, (st) => { sys(st, f.tid, `→ ${code.name} picked this up in ↳ ${(st.conts[code.threadId!] as Thread).name}`, { card: { type: "jump", cid: code.threadId } }); });
+    await mutate(ctx.slug, (st) => { sys(st, f.tid, L(st, `→ ${code.name} picked this up in ↳ ${(st.conts[code.threadId!] as Thread).name}`, `→ ${code.name} 在 ↳ ${(st.conts[code.threadId!] as Thread).name} 接手了这一项`), { card: { type: "jump", cid: code.threadId } }); });
     ctx.bg(agentSay(ctx, code.id, code.threadId, async () => {
       const card: PRCard = {
-        type: "code", fid: f.id, ...PR_FIXTURE,
-        summary: `Picked up the approved decision "${f.text}${f.amount ? `, ${money(f.amount, ch.caps.currency)}` : ""}". Students with a .edu.hk email now see the student price at checkout, and the signup page says so.`,
+        type: "code", fid: f.id, ...(isZh(s) ? PR_FIXTURE_ZH : PR_FIXTURE),
+        summary: isZh(s) ? `接手了已批准的决策“${f.text}${f.amount ? `，${money(f.amount, ch.caps.currency)}` : ""}”。用 .edu.hk 邮箱的学生结账时会看到学生价，注册页也写明了。` : `Picked up the approved decision "${f.text}${f.amount ? `, ${money(f.amount, ch.caps.currency)}` : ""}". Students with a .edu.hk email now see the student price at checkout, and the signup page says so.`,
         approvals: { copy: null, code: null }, state: "open",
       };
       return { text: card.summary, card };
@@ -1323,10 +1356,10 @@ async function approvePR(ctx: Ctx, me: string, msgId: string, part: "copy" | "co
     const t = s.conts[m.cid] as Thread;
     const ch = s.conts[t.channelId] as Channel;
     const who = part === "copy" ? ch.ownerId : t.ownerId;
-    if (who && who !== me && s.people[who]) return { error: `${nameOf(s, who)} approves the ${part === "copy" ? "copy and look" : "code"} here.` };
+    if (who && who !== me && s.people[who]) return { error: L(s, `${nameOf(s, who)} approves the ${part === "copy" ? "copy and look" : "code"} here.`, `这里的${part === "copy" ? "文案和外观" : "代码"}由 ${nameOf(s, who)} 批准。`) };
     if (c.approvals[part]) return { error: "Already approved." };
     c.approvals[part] = { by: me, at: Date.now() };
-    log(s, me, "approved", `${nameOf(s, me)} approved the ${part === "copy" ? "copy and look" : "code"} of PR #${c.pr}`);
+    log(s, me, "approved", L(s, `${nameOf(s, me)} approved the ${part === "copy" ? "copy and look" : "code"} of PR #${c.pr}`, `${nameOf(s, me)} 批准了 PR #${c.pr} 的${part === "copy" ? "文案和外观" : "代码"}`));
     if (c.approvals.copy && c.approvals.code) {
       c.state = "shipped";
       let f = s.findings[c.fid];
@@ -1337,9 +1370,9 @@ async function approvePR(ctx: Ctx, me: string, msgId: string, part: "copy" | "co
         c.fid = f.id;
       }
       if (f) f.shipped = `PR #${c.pr}`;
-      log(s, me, "shipped", `PR #${c.pr} shipped: ${c.title}`);
-      sys(s, m.cid, `PR #${c.pr} merged · ${c.title}. Copy ${nameOf(s, c.approvals.copy.by)}, code ${nameOf(s, c.approvals.code.by)}.`);
-      if (f) sys(s, t.channelId, `Shipped: “${f.text}” is live (PR #${c.pr}).`);
+      log(s, me, "shipped", L(s, `PR #${c.pr} shipped: ${c.title}`, `PR #${c.pr} 已上线：${c.title}`));
+      sys(s, m.cid, L(s, `PR #${c.pr} merged · ${c.title}. Copy ${nameOf(s, c.approvals.copy.by)}, code ${nameOf(s, c.approvals.code.by)}.`, `PR #${c.pr} 已合并 · ${c.title}。文案 ${nameOf(s, c.approvals.copy.by)}，代码 ${nameOf(s, c.approvals.code.by)}。`));
+      if (f) sys(s, t.channelId, L(s, `Shipped: “${f.text}” is live (PR #${c.pr}).`, `已上线：“${f.text}”（PR #${c.pr}）。`));
     }
     return { ok: true, shipped: c.state === "shipped" };
   });
@@ -1374,14 +1407,15 @@ async function codeAgentSteer(ctx: Ctx, aid: string, m: Msg, fromCid: string) {
   const a = s0.agents[aid];
   const where = a.threadId!;
   const steered = fromCid !== where ? { cid: fromCid, by: m.author! } : null;
-  if (steered) await mutate(ctx.slug, (st) => { sys(st, fromCid, `→ ${nameOf(st, m.author)} steered ${a.name} in #${(st.conts[where] as Thread).name}`, { card: { type: "jump", cid: where } }); });
-  const quoted = m.text.match(/["“]([^"”]{3,80})["”]/)?.[1] || m.text.match(/'([^']{3,80})'/)?.[1] || m.text.replace(/@\w+/g, "").match(/\bsay\s+(.{3,80})$/i)?.[1]?.trim();
+  if (steered) await mutate(ctx.slug, (st) => { sys(st, fromCid, L(st, `→ ${nameOf(st, m.author)} steered ${a.name} in #${(st.conts[where] as Thread).name}`, `→ ${nameOf(st, m.author)} 在 #${(st.conts[where] as Thread).name} 给 ${a.name} 下了新指令`), { card: { type: "jump", cid: where } }); });
+  const quoted = m.text.match(/["“]([^"”]{3,80})["”]/)?.[1] || m.text.match(/「([^」]{2,80})」/)?.[1] || m.text.match(/'([^']{3,80})'/)?.[1] || m.text.replace(/@\w+/g, "").match(/\bsay\s+(.{3,80})$/i)?.[1]?.trim();
+  const zh = isZh(s0);
   return agentSay(ctx, aid, where, async () => {
     const st = (await load(ctx.slug))!.state;
     const open = st.conts[where].messages.map((x) => x.card).find((c) => c?.type === "code" && c.state === "open") as PRCard | undefined;
-    if (!open || !quoted) return { text: open ? "Tell me the exact words in quotes and I'll update the page." : "Nothing to change yet. I'll pick up the next approved decision that needs code." };
+    if (!open || !quoted) return { text: zh ? (open ? "把要改的原话放在引号里告诉我，我来更新页面。" : "暂时没什么可改的。下一个需要写代码的获批决策我会接手。") : open ? "Tell me the exact words in quotes and I'll update the page." : "Nothing to change yet. I'll pick up the next approved decision that needs code." };
     return {
-      text: `Updated the page to say “${quoted}”. Preview is on PR #${open.pr}; the copy needs a fresh look.`,
+      text: zh ? `页面已改成“${quoted}”。预览在 PR #${open.pr} 上；文案需要重新过目。` : `Updated the page to say “${quoted}”. Preview is on PR #${open.pr}; the copy needs a fresh look.`,
       after: (s: ServerState) => {
         const c = s.conts[where].messages.map((x) => x.card).find((x) => x?.type === "code" && x.state === "open") as PRCard | undefined;
         if (!c) return;
@@ -1410,9 +1444,9 @@ async function addFile(ctx: Ctx, me: string, b: Record<string, unknown>) {
     const id = uid(s, "file");
     const scope = typeof b.scope === "string" && s.conts[b.scope] ? b.scope : null;
     files[id] = { id, kind, name, text: text.slice(0, MAX_FILE), size: text.length, addedBy: me, at: Date.now(), scope };
-    log(s, me, "memory", `${nameOf(s, me)} added ${kind === "note" ? `a note, ${name},` : name} to team memory`);
+    log(s, me, "memory", L(s, `${nameOf(s, me)} added ${kind === "note" ? `a note, ${name},` : name} to team memory`, `${nameOf(s, me)} 把${kind === "note" ? "笔记 " : " "}${name} 加入了团队记忆`));
     const sc = scope ? s.conts[scope] : null;
-    sys(s, scope || s.channelOrder[0], sc ? `${nameOf(s, me)} added ${name} to ${sc.type === "thread" ? "↳ " : "#"}${sc.name}'s memory. Agents here and in its sub-threads read it.` : `${nameOf(s, me)} added ${name} to team memory. Every agent reads it from now on.`);
+    sys(s, scope || s.channelOrder[0], isZh(s) ? (sc ? `${nameOf(s, me)} 把 ${name} 加入了 ${sc.type === "thread" ? "↳ " : "#"}${sc.name} 的记忆。这里及其子频道的智能体都会读取。` : `${nameOf(s, me)} 把 ${name} 加入了团队记忆。从现在起每个智能体都会读取。`) : sc ? `${nameOf(s, me)} added ${name} to ${sc.type === "thread" ? "↳ " : "#"}${sc.name}'s memory. Agents here and in its sub-threads read it.` : `${nameOf(s, me)} added ${name} to team memory. Every agent reads it from now on.`);
     return { ok: true, cut: text.length > MAX_FILE };
   });
 }

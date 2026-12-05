@@ -6,6 +6,7 @@ import { approvedBudget, chanOf, isMine, modelFor, money, nameOf, threadsOf, tit
 import { KindChip } from "./DecisionCard";
 import { childrenOf, descendants, parentOf } from "@/lib/tree";
 import { Avatar, ONLINE_MS, hhmm, useUI, type Modal } from "./ui";
+import { isZhUI, tx } from "@/lib/i18n";
 
 function Overlay({ children, narrow }: { children: React.ReactNode; narrow?: boolean }) {
   const ui = useUI();
@@ -64,34 +65,34 @@ export function SplitModal({ cid }: { cid: string }) {
     setBusy(false);
     if (r.ok) {
       ui.setModal(null);
-      ui.toast(`Created ${ready.map((x) => "↳ " + x.name.trim().toLowerCase().replace(/\s+/g, "-")).join(", ")}. Agents are starting.`);
+      ui.toast(tx(`Created ${ready.map((x) => "↳ " + x.name.trim().toLowerCase().replace(/\s+/g, "-")).join(", ")}. Agents are starting.`, `已创建 ${ready.map((x) => "↳ " + x.name.trim().toLowerCase().replace(/\s+/g, "-")).join("、")}，智能体开始工作。`));
     }
   }
   return (
     <Overlay>
-      <h2>Split {nested ? `↳ ${target.name}` : `#${ch.name}`}</h2>
-      <div className="mut">{nested
+      <h2>{tx("Split", "拆分")} {nested ? `↳ ${target.name}` : `#${ch.name}`}</h2>
+      <div className="mut">{isZhUI() ? (nested ? `每个新子频道都位于 ↳ ${target.name} 之下，各有负责人和智能体。它们会读取 ↳ ${target.name} 和频道的决策；它们自己的决定只留在自己那里，不会传给同级。` : `每个子频道都有一位负责人和自己的智能体。智能体提出的方案由负责人批准。${ch.goal ? `目标：${ch.goal}。` : ""}`) : nested
         ? `Each new sub-thread sits under ↳ ${target.name}, with its own owner and agent. They read ↳ ${target.name}'s decisions and the channel's; what they decide stays with them and doesn't reach their siblings.`
         : `Each sub-thread gets an owner and its own agent. The owner approves what the agent proposes.${ch.goal ? ` Goal: ${ch.goal}.` : ""}`}</div>
-      <div className="srow h"><span>Sub-thread</span><span className="tk">What the agent works on</span><span>Owner</span><span>Due</span><span /></div>
+      <div className="srow h"><span>{tx("Sub-thread", "子频道")}</span><span className="tk">{tx("What the agent works on", "智能体负责的内容")}</span><span>{tx("Owner", "负责人")}</span><span>{tx("Due", "截止")}</span><span /></div>
       {rows.map((r, i) => (
         <div key={i} className="srow">
           <input className="inp" value={r.name} placeholder={i === 0 ? "research" : "build"} onChange={(e) => set(i, "name", e.target.value)} autoFocus={i === 0} aria-label="Sub-thread name" />
           <input className="inp tk" value={r.task} placeholder={r.name ? `${r.name}` : "e.g. pricing for launch month"} onChange={(e) => set(i, "task", e.target.value)} aria-label="Task" />
           <select className="inp" value={r.owner} onChange={(e) => set(i, "owner", e.target.value)} aria-label="Owner">
-            {ppl.map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === me ? " (you)" : ""}</option>)}
+            {ppl.map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === me ? tx(" (you)", "（你）") : ""}</option>)}
           </select>
-          <input className="inp" value={r.deadline} placeholder="optional" onChange={(e) => set(i, "deadline", e.target.value)} aria-label="Deadline" />
+          <input className="inp" value={r.deadline} placeholder={tx("optional", "可选")} onChange={(e) => set(i, "deadline", e.target.value)} aria-label="Deadline" />
           <button className="rm" onClick={() => setRows((x) => x.filter((_, j) => j !== i))} aria-label="Remove" disabled={rows.length < 2}>×</button>
         </div>
       ))}
       <div style={{ display: "flex", gap: 18, marginTop: 12 }}>
-        {rows.length < 6 && <button className="lnk" onClick={() => setRows((x) => [...x, { name: "", task: "", owner: me, deadline: "" }])}>+ Add a sub-thread</button>}
-        <button className="lnk" onClick={() => { ui.setModal(null); ui.api("send", { cid: target.id, text: "/split" }); ui.toast(`Coordinator is drafting a split in ${nested ? "↳ " : "#"}${target.name}.`, "info"); ui.go(target.id); }}>Let Coordinator suggest one</button>
+        {rows.length < 6 && <button className="lnk" onClick={() => setRows((x) => [...x, { name: "", task: "", owner: me, deadline: "" }])}>{tx("+ Add a sub-thread", "+ 添加子频道")}</button>}
+        <button className="lnk" onClick={() => { ui.setModal(null); ui.api("send", { cid: target.id, text: "/split" }); ui.toast(tx(`Coordinator is drafting a split in ${nested ? "↳ " : "#"}${target.name}.`, `协调智能体正在为 ${nested ? "↳ " : "#"}${target.name} 起草拆分方案。`), "info"); ui.go(target.id); }}>{tx("Let Coordinator suggest one", "让协调智能体建议")}</button>
       </div>
       <div className="mf">
-        <button className="lnk" onClick={() => ui.setModal(null)}>Cancel</button>
-        <button className="btn lg" disabled={!ready.length || busy} onClick={create}>Create {ready.length || ""} sub-thread{ready.length === 1 ? "" : "s"}</button>
+        <button className="lnk" onClick={() => ui.setModal(null)}>{tx("Cancel", "取消")}</button>
+        <button className="btn lg" disabled={!ready.length || busy} onClick={create}>{tx(`Create ${ready.length || ""} sub-thread${ready.length === 1 ? "" : "s"}`, `创建 ${ready.length || ""} 个子频道`)}</button>
       </div>
     </Overlay>
   );
@@ -107,17 +108,17 @@ export function ChannelModal() {
     setBusy(true);
     const r = await ui.api("createChannel", { name, goal });
     setBusy(false);
-    if (r.ok && typeof r.id === "string") { ui.setModal(null); ui.go(r.id); ui.toast(`#${name.trim().toLowerCase().replace(/\s+/g, "-")} is ready. Split it when you are.`); }
+    if (r.ok && typeof r.id === "string") { ui.setModal(null); ui.go(r.id); ui.toast(tx(`#${name.trim().toLowerCase().replace(/\s+/g, "-")} is ready. Split it when you are.`, `#${name.trim().toLowerCase().replace(/\s+/g, "-")} 已就绪，准备好就可以拆分。`)); }
   }
   return (
     <Overlay>
-      <h2>New channel</h2>
-      <div className="mut">A top-level space with its own goal and owner (you). Split it into sub-threads, and those into smaller ones.</div>
-      <label className="fld">Name<input className="inp" value={name} placeholder="e.g. fundraising" autoFocus onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && name.trim()) create(); }} /></label>
-      <label className="fld">Goal (optional)<input className="inp" value={goal} placeholder="e.g. Raise a pre-seed round · budget HK$20k" onChange={(e) => setGoal(e.target.value)} /></label>
+      <h2>{tx("New channel", "新建频道")}</h2>
+      <div className="mut">{tx("A top-level space with its own goal and owner (you). Split it into sub-threads, and those into smaller ones.", "一个顶层空间，有自己的目标和负责人（你）。可以拆成子频道，子频道还能再拆。")}</div>
+      <label className="fld">{tx("Name", "名称")}<input className="inp" value={name} placeholder="e.g. fundraising" autoFocus onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && name.trim()) create(); }} /></label>
+      <label className="fld">{tx("Goal (optional)", "目标（可选）")}<input className="inp" value={goal} placeholder="e.g. Raise a pre-seed round · budget HK$20k" onChange={(e) => setGoal(e.target.value)} /></label>
       <div className="mf">
-        <button className="lnk" onClick={() => ui.setModal(null)}>Cancel</button>
-        <button className="btn lg" disabled={!name.trim() || busy} onClick={create}>Create channel</button>
+        <button className="lnk" onClick={() => ui.setModal(null)}>{tx("Cancel", "取消")}</button>
+        <button className="btn lg" disabled={!name.trim() || busy} onClick={create}>{tx("Create channel", "创建频道")}</button>
       </div>
     </Overlay>
   );
@@ -151,7 +152,7 @@ export function MergeModal({ scope }: { scope: string }) {
   const openF = open.filter((i) => i.kind === "finding" && isMine(i, me)).map((i) => (i as Extract<typeof i, { kind: "finding" }>).finding);
   const backIds = Object.keys(back).filter((k) => back[k]);
   const src = (f: Finding) => <span className="src" onClick={() => ui.gotoMsg(f.tid, f.msg)}>{where(S, f.tid)} · {nameOf(S, f.author)}</span>;
-  const tick = (f: Finding) => <label className="s" style={{ display: "flex", gap: 6, alignItems: "center", whiteSpace: "nowrap", cursor: "pointer" }}><input type="checkbox" checked={!!back[f.id]} onChange={(e) => setBack({ ...back, [f.id]: e.target.checked })} />send back</label>;
+  const tick = (f: Finding) => <label className="s" style={{ display: "flex", gap: 6, alignItems: "center", whiteSpace: "nowrap", cursor: "pointer" }}><input type="checkbox" checked={!!back[f.id]} onChange={(e) => setBack({ ...back, [f.id]: e.target.checked })} />{tx("send back", "退回")}</label>;
 
   async function merge() {
     setBusy(true);
@@ -161,35 +162,35 @@ export function MergeModal({ scope }: { scope: string }) {
     if (rej.length) await ui.api("rejectMany", { fids: rej });
     const keptN = kept.length + keep.length;
     const left = openAll.length - keep.length - rej.length;
-    await ui.api("merged", { scope: label, cid: into, tids: ts.filter((t) => !backIds.some((id) => S.findings[id]?.tid === t.id)).map((t) => t.id), summary: `${keptN} kept, ${notKept.length + rej.length} not kept${left ? `, ${left} still open` : ""}.` });
+    await ui.api("merged", { scope: label, cid: into, tids: ts.filter((t) => !backIds.some((id) => S.findings[id]?.tid === t.id)).map((t) => t.id), summary: tx(`${keptN} kept, ${notKept.length + rej.length} not kept${left ? `, ${left} still open` : ""}.`, `保留 ${keptN} 项，未保留 ${notKept.length + rej.length} 项${left ? `，${left} 项待定` : ""}。`) });
     setBusy(false);
     ui.setModal(null);
     ui.go(into);
-    ui.toast(`Merged into ${intoLabel} · ${keptN} decision${keptN === 1 ? "" : "s"} kept`);
+    ui.toast(tx(`Merged into ${intoLabel} · ${keptN} decision${keptN === 1 ? "" : "s"} kept`, `已合并到 ${intoLabel} · 保留 ${keptN} 项决策`));
     ui.burst(window.innerWidth / 2, window.innerHeight / 2 - 140, 18);
   }
   function rerun() {
     setChoice({});
     setBack({});
-    ui.toast(`Report re-run · ${kept.length} kept, ${open.length} not decided, ${inConflict.length} in conflict`, "info");
+    ui.toast(tx(`Report re-run · ${kept.length} kept, ${open.length} not decided, ${inConflict.length} in conflict`, `报告已重新生成 · 保留 ${kept.length}，未决定 ${open.length}，冲突 ${inConflict.length}`), "info");
   }
   async function sendBack() {
     setBusy(true);
     const r = await ui.api("sendBack", { fids: backIds, note: note || "needs more work" });
     setBusy(false);
-    if (r.ok) { ui.setModal(null); ui.toast(`Sent ${backIds.length} back. The agent is on it.`, "info"); }
+    if (r.ok) { ui.setModal(null); ui.toast(tx(`Sent ${backIds.length} back. The agent is on it.`, `已退回 ${backIds.length} 项，智能体正在处理。`), "info"); }
   }
 
   return (
     <Overlay>
-      <h2>{isThread ? `Merge ${label}` : `Wrap up ${label}`}</h2>
-      <div className="mut">{isThread ? "What this sub-thread produced." : `What ${ts.length} sub-thread${ts.length === 1 ? "" : "s"} produced.`} Most things were decided along the way; anything left is asked once more. You can still skip it.</div>
-      <h5 className="lbl">Kept · {kept.length}</h5>
+      <h2>{isThread ? tx(`Merge ${label}`, `合并 ${label}`) : tx(`Wrap up ${label}`, `收尾 ${label}`)}</h2>
+      <div className="mut">{isZhUI() ? `${isThread ? "这个子频道的成果。" : `${ts.length} 个子频道的成果。`}大部分事情在过程中已经定了；剩下的会再问一次，你也可以先跳过。` : <>{isThread ? "What this sub-thread produced." : `What ${ts.length} sub-thread${ts.length === 1 ? "" : "s"} produced.`} Most things were decided along the way; anything left is asked once more. You can still skip it.</>}</div>
+      <h5 className="lbl">{tx("Kept", "保留")} · {kept.length}</h5>
       {kept.length ? kept.map((f) => (
-        <div key={f.id} className="mrow"><span className="okc">✓</span><div style={{ flex: 1 }}>{f.text}{f.amount ? ` · ${money(f.amount, ch.caps.currency)}` : ""}<div className="s">{src(f)} · approved by {nameOf(S, f.decidedBy)}</div></div>{tick(f)}</div>
-      )) : <div className="mrow mut">Nothing yet</div>}
-      <h5 className="lbl">Not decided · {open.length}</h5>
-      {!open.length && <div className="mrow mut">None</div>}
+        <div key={f.id} className="mrow"><span className="okc">✓</span><div style={{ flex: 1 }}>{f.text}{f.amount ? ` · ${money(f.amount, ch.caps.currency)}` : ""}<div className="s">{src(f)} · {tx(`approved by ${nameOf(S, f.decidedBy)}`, `${nameOf(S, f.decidedBy)} 批准`)}</div></div>{tick(f)}</div>
+      )) : <div className="mrow mut">{tx("Nothing yet", "暂无")}</div>}
+      <h5 className="lbl">{tx("Not decided", "未决定")} · {open.length}</h5>
+      {!open.length && <div className="mrow mut">{tx("None", "无")}</div>}
       {open.map((i) => {
         if (i.kind === "finding" && isMine(i, me)) {
           const f = i.finding;
@@ -197,11 +198,11 @@ export function MergeModal({ scope }: { scope: string }) {
           return (
             <div key={i.id} className="mrow">
               <span className="accc">•</span>
-              <div style={{ flex: 1 }}>{f.text}{f.amount ? ` · ${money(f.amount, ch.caps.currency)}` : ""}<div className="s">{src(f)}{f.suggest ? ` · AI suggests ${f.suggest.verdict}` : ""}</div></div>
+              <div style={{ flex: 1 }}>{f.text}{f.amount ? ` · ${money(f.amount, ch.caps.currency)}` : ""}<div className="s">{src(f)}{f.suggest ? tx(` · AI suggests ${f.suggest.verdict}`, ` · AI 建议${f.suggest.verdict === "keep" ? "保留" : "否决"}`) : ""}</div></div>
               <div className="seg" role="radiogroup" aria-label="Decision">
-                <button className={c === "keep" ? "on k" : ""} onClick={() => setChoice({ ...choice, [f.id]: "keep" })}>Keep</button>
-                <button className={c === "reject" ? "on x" : ""} onClick={() => setChoice({ ...choice, [f.id]: "reject" })}>Reject</button>
-                <button className={c === "later" ? "on" : ""} onClick={() => setChoice({ ...choice, [f.id]: "later" })}>Later</button>
+                <button className={c === "keep" ? "on k" : ""} onClick={() => setChoice({ ...choice, [f.id]: "keep" })}>{tx("Keep", "保留")}</button>
+                <button className={c === "reject" ? "on x" : ""} onClick={() => setChoice({ ...choice, [f.id]: "reject" })}>{tx("Reject", "否决")}</button>
+                <button className={c === "later" ? "on" : ""} onClick={() => setChoice({ ...choice, [f.id]: "later" })}>{tx("Later", "稍后")}</button>
               </div>
               {tick(f)}
             </div>
@@ -210,34 +211,34 @@ export function MergeModal({ scope }: { scope: string }) {
         return (
           <div key={i.id} className="mrow">
             <KindChip item={i} />
-            <div style={{ flex: 1 }}>{titleOf(S, i)}<div className="s">{where(S, i.cid)}{isMine(i, me) ? "" : ` · ${nameOf(S, i.deciderId)} decides`}</div></div>
-            <button className="lnk" onClick={() => { ui.setModal(null); ui.go("home"); ui.setPick(i.id); }}>{isMine(i, me) ? "Decide now" : "View"}</button>
+            <div style={{ flex: 1 }}>{titleOf(S, i)}<div className="s">{where(S, i.cid)}{isMine(i, me) ? "" : tx(` · ${nameOf(S, i.deciderId)} decides`, ` · 由 ${nameOf(S, i.deciderId)} 决定`)}</div></div>
+            <button className="lnk" onClick={() => { ui.setModal(null); ui.go("home"); ui.setPick(i.id); }}>{isMine(i, me) ? tx("Decide now", "现在决定") : tx("View", "查看")}</button>
           </div>
         );
       })}
-      <h5 className="lbl">Rejected · {notKept.length}</h5>
+      <h5 className="lbl">{tx("Rejected", "已否决")} · {notKept.length}</h5>
       {notKept.length ? notKept.map((f) => (
-        <div key={f.id} className="mrow"><span className="badc">✕</span><div style={{ flex: 1, color: "var(--mut)" }}>{f.text}<div className="s">{f.reason || "rejected"} · {src(f)}</div></div></div>
-      )) : <div className="mrow mut">None</div>}
-      <h5 className="lbl">In conflict · {inConflict.length}</h5>
+        <div key={f.id} className="mrow"><span className="badc">✕</span><div style={{ flex: 1, color: "var(--mut)" }}>{f.text}<div className="s">{f.reason || tx("rejected", "已否决")} · {src(f)}</div></div></div>
+      )) : <div className="mrow mut">{tx("None", "无")}</div>}
+      <h5 className="lbl">{tx("In conflict", "冲突中")} · {inConflict.length}</h5>
       {inConflict.length ? inConflict.map((i) => (
         <div key={i.id} className="mrow">
           <KindChip item={i} />
-          <div style={{ flex: 1 }}>{titleOf(S, i)}<div className="s">{where(S, i.cid)}{isMine(i, me) ? "" : ` · ${nameOf(S, i.deciderId)} decides`}</div></div>
-          <button className="lnk" onClick={() => { ui.setModal(null); ui.go("home"); ui.setPick(i.id); }}>{isMine(i, me) ? "Decide now" : "View"}</button>
+          <div style={{ flex: 1 }}>{titleOf(S, i)}<div className="s">{where(S, i.cid)}{isMine(i, me) ? "" : tx(` · ${nameOf(S, i.deciderId)} decides`, ` · 由 ${nameOf(S, i.deciderId)} 决定`)}</div></div>
+          <button className="lnk" onClick={() => { ui.setModal(null); ui.go("home"); ui.setPick(i.id); }}>{isMine(i, me) ? tx("Decide now", "现在决定") : tx("View", "查看")}</button>
         </div>
-      )) : <div className="mrow mut">None</div>}
+      )) : <div className="mrow mut">{tx("None", "无")}</div>}
       {backIds.length > 0 && (
         <div className="rowf" style={{ marginTop: 14 }}>
-          <input className="inp" placeholder="What should the agent change?" value={note} onChange={(e) => setNote(e.target.value)} />
-          <button className="btn ghost" disabled={busy} onClick={sendBack}>Send {backIds.length} back</button>
+          <input className="inp" placeholder={tx("What should the agent change?", "智能体应该改什么？")} value={note} onChange={(e) => setNote(e.target.value)} />
+          <button className="btn ghost" disabled={busy} onClick={sendBack}>{tx(`Send ${backIds.length} back`, `退回 ${backIds.length} 项`)}</button>
         </div>
       )}
       <div className="mf">
-        <button className="lnk" onClick={() => ui.setModal(null)}>Skip for now</button>
-        <button className="lnk" onClick={rerun}>Re-run</button>
-        <button className="lnk" onClick={() => ui.setModal({ type: "export" })}>Export only</button>
-        <button className="btn lg" disabled={busy} onClick={merge}>Merge into {intoLabel}</button>
+        <button className="lnk" onClick={() => ui.setModal(null)}>{tx("Skip for now", "先跳过")}</button>
+        <button className="lnk" onClick={rerun}>{tx("Re-run", "重新生成")}</button>
+        <button className="lnk" onClick={() => ui.setModal({ type: "export" })}>{tx("Export only", "仅导出")}</button>
+        <button className="btn lg" disabled={busy} onClick={merge}>{tx(`Merge into ${intoLabel}`, `合并到 ${intoLabel}`)}</button>
       </div>
     </Overlay>
   );
@@ -247,7 +248,18 @@ export function MergeModal({ scope }: { scope: string }) {
 export function exportMarkdown(S: PublicState) {
   const ch = S.conts[S.channelOrder[0]] as Channel;
   const dec = Object.values(S.findings).filter((f) => f.status === "approved").sort((a, b) => (a.decidedAt || 0) - (b.decidedAt || 0));
-  const lines = [
+  const zh = isZhUI();
+  const lines = zh ? [
+    `# ${S.name} · 已批准的决策`,
+    "",
+    ch.goal ? `目标：${ch.goal}` : "",
+    ch.caps.budget ? `预算：已用 ${money(approvedBudget(S, ch.id), ch.caps.currency)}，上限 ${money(ch.caps.budget, ch.caps.currency)}` : "",
+    "",
+    ...dec.map((f) => `- **${f.text}**${f.amount ? `（${money(f.amount, ch.caps.currency)}）` : ""}。${where(S, f.tid)}，${nameOf(S, f.author)}，${nameOf(S, f.decidedBy)} 批准${f.decidedAt ? " " + hhmm(f.decidedAt) : ""}${f.shipped ? `，已在 ${f.shipped} 上线` : ""}`),
+    dec.length ? "" : "_还没有获批的内容。_",
+    "",
+    "_导出自 Synapsis，只包含已批准的决策。_",
+  ] : [
     `# ${S.name} · approved decisions`,
     "",
     ch.goal ? `Goal: ${ch.goal}` : "",
@@ -266,13 +278,13 @@ export function ExportModal() {
   const md = useMemo(() => exportMarkdown(ui.S), [ui.S]);
   return (
     <Overlay>
-      <h2>Export decisions</h2>
-      <div className="mut">Paste into Discord, Google Docs or GitHub. Every line keeps its source and who approved it.</div>
+      <h2>{tx("Export decisions", "导出决策")}</h2>
+      <div className="mut">{tx("Paste into Discord, Google Docs or GitHub. Every line keeps its source and who approved it.", "可粘贴到微信、飞书文档或 GitHub。每一行都保留来源和批准人。")}</div>
       <pre className="md">{md}</pre>
       <div className="mf">
-        <button className="lnk" onClick={() => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([md], { type: "text/markdown" })); a.download = `${ui.S.slug}-decisions.md`; a.click(); }}>Download .md</button>
-        <button className="lnk" onClick={() => ui.setModal(null)}>Close</button>
-        <button className="btn lg" onClick={() => { navigator.clipboard?.writeText(md); ui.toast("Copied to clipboard"); }}>Copy Markdown</button>
+        <button className="lnk" onClick={() => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([md], { type: "text/markdown" })); a.download = `${ui.S.slug}-decisions.md`; a.click(); }}>{tx("Download .md", "下载 .md")}</button>
+        <button className="lnk" onClick={() => ui.setModal(null)}>{tx("Close", "关闭")}</button>
+        <button className="btn lg" onClick={() => { navigator.clipboard?.writeText(md); ui.toast(tx("Copied to clipboard", "已复制到剪贴板")); }}>{tx("Copy Markdown", "复制 Markdown")}</button>
       </div>
     </Overlay>
   );

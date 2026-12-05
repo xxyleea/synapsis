@@ -16,6 +16,7 @@ import { RightPanel } from "./app/RightPanel";
 import { Sidebar } from "./app/Sidebar";
 import { SideResize } from "./app/SideResize";
 import { TopBar } from "./app/TopBar";
+import { useLang, tx } from "@/lib/i18n";
 import { Logo, UICtx, type Modal, type Tab, type ToastKind, type UI } from "./app/ui";
 
 type ToastT = { id: number; text: string; kind: ToastKind };
@@ -52,6 +53,7 @@ const phone = () => typeof window !== "undefined" && window.matchMedia("(max-wid
 
 export default function App({ slug }: { slug: string }) {
   const [S, setS] = useState<PublicState | null>(null);
+  useLang(S?.lang);
   const [me, setMe] = useState<string | null>(null);
   const acct = useAccount();
   const [loadErr, setLoadErr] = useState("");
@@ -95,7 +97,7 @@ export default function App({ slug }: { slug: string }) {
       setLoadErr("");
       return next;
     } catch {
-      setLoadErr("Can't reach the Synapsis server. Retrying…");
+      setLoadErr(tx("Can't reach the Synapsis server. Retrying…", "连不上 Synapsis 服务器，正在重试…"));
       return null;
     }
   }, [slug]);
@@ -138,10 +140,10 @@ export default function App({ slug }: { slug: string }) {
     const newA = approved.filter((id) => !prev.approved.has(id));
     seen.current = { findings: new Set(ids), approved: new Set(approved) };
     for (const f of newF) {
-      const replanned = S.agents[f.author] && Object.values(S.findings).some((o) => o.author === f.author && o.id !== f.id && o.tag === f.tag && /re-planning|over budget/.test(o.reason || ""));
+      const replanned = S.agents[f.author] && Object.values(S.findings).some((o) => o.author === f.author && o.id !== f.id && o.tag === f.tag && /re-planning|over budget|重新规划|超出预算/.test(o.reason || ""));
       if (replanned && f.status === "draft") {
         const cur = (S.conts[f.channelId] as Channel)?.caps.currency;
-        toast(`${nameOf(S, f.author)} re-planned in ${where(S, f.tid)}${f.amount ? `: ${kmoney(f.amount, cur)}` : ""}`, "info");
+        toast(tx(`${nameOf(S, f.author)} re-planned in ${where(S, f.tid)}${f.amount ? `: ${kmoney(f.amount, cur)}` : ""}`, `${nameOf(S, f.author)} 在 ${where(S, f.tid)} 重新规划了${f.amount ? `：${kmoney(f.amount, cur)}` : ""}`), "info");
       }
     }
     if (newA.length) {
@@ -169,7 +171,7 @@ export default function App({ slug }: { slug: string }) {
     if (opts.cid) { setPopCid(opts.cid); window.setTimeout(() => setPopCid(null), 260); }
     if (opts.win) {
       const n = Object.values(sRef.current?.findings || {}).filter((f) => f.status === "approved").length;
-      toast(opts.msg || `Saved to team memory · ${n} decision${n === 1 ? "" : "s"}`);
+      toast(opts.msg || tx(`Saved to team memory · ${n} decision${n === 1 ? "" : "s"}`, `已存入团队记忆 · 共 ${n} 项决策`));
       setMemBump(true);
       window.setTimeout(() => setMemBump(false), 600);
     } else if (opts.msg) toast(opts.msg, "info");
@@ -223,7 +225,7 @@ export default function App({ slug }: { slug: string }) {
   const items = useMemo(() => (S ? pendingItems(S) : []), [S]);
   const setSel = useCallback((id: string, i: number) => setSelMap((m) => ({ ...m, [id]: i })), []);
 
-  if (!S) return <div className="center"><div className="jc"><div className="brand"><span className="logo" style={{ margin: 0 }}><Logo /></span>Synapsis</div><p style={{ marginTop: 14 }}>{loadErr || "Loading…"}</p></div></div>;
+  if (!S) return <div className="center"><div className="jc"><div className="brand"><span className="logo" style={{ margin: 0 }}><Logo /></span>Synapsis</div><p style={{ marginTop: 14 }}>{loadErr || tx("Loading…", "加载中…")}</p></div></div>;
   if (!me || !S.people[me]) return <Join S={S} onJoin={joinAs} toast={toastT} acct={acct} />;
 
   const v = view === "home" || S.conts[view] ? view : "home";
@@ -251,7 +253,7 @@ export default function App({ slug }: { slug: string }) {
               <section className="pane">
                 <div className="paneh">
                   <span className="pn">{S.conts[side].type === "channel" ? "#" : "↳ "}{S.conts[side].name}</span>
-                  <button className="lnk" onClick={() => { const s2 = side; setSide(v); go(s2); }} title="Swap the two chats">Swap</button>
+                  <button className="lnk" onClick={() => { const s2 = side; setSide(v); go(s2); }} title={tx("Swap the two chats", "交换两个聊天")}>{tx("Swap", "交换")}</button>
                   <button className="tbtn icon" onClick={closeSide} aria-label="Close side by side view">×</button>
                 </div>
                 <Chat key={side} cid={side} />
@@ -269,17 +271,17 @@ export default function App({ slug }: { slug: string }) {
       {(v === "home" || showSide || showRight || help) && (
         <nav className="mtabs" aria-label="Sections">
           <button className={v === "home" && !showSide && !showRight && !help ? "on" : ""} onClick={() => { setHelp(false); setShowSide(false); setShowRight(false); go("home"); }}>
-            <svg viewBox="0 0 24 24" aria-hidden><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" /></svg>Home
+            <svg viewBox="0 0 24 24" aria-hidden><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" /></svg>{tx("Home", "首页")}
             {items.filter((i) => isMine(i, me) && !i.later).length > 0 && <i>{items.filter((i) => isMine(i, me) && !i.later).length}</i>}
           </button>
           <button className={showSide && !help ? "on" : ""} onClick={() => { setHelp(false); setShowRight(false); setShowSide(true); }}>
-            <svg viewBox="0 0 24 24" aria-hidden><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H10l-4 3v-3H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /></svg>Chats
+            <svg viewBox="0 0 24 24" aria-hidden><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H10l-4 3v-3H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /></svg>{tx("Chats", "聊天")}
           </button>
           <button className={showRight && !help ? "on" : ""} onClick={() => { setHelp(false); setShowSide(false); setShowRight(true); }}>
-            <svg viewBox="0 0 24 24" aria-hidden><circle cx="9" cy="9" r="3.2" /><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6" /><circle cx="17" cy="9.5" r="2.4" /><path d="M16 14.6c2.3.1 3.9 1.5 4.5 4.4" /></svg>Team
+            <svg viewBox="0 0 24 24" aria-hidden><circle cx="9" cy="9" r="3.2" /><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6" /><circle cx="17" cy="9.5" r="2.4" /><path d="M16 14.6c2.3.1 3.9 1.5 4.5 4.4" /></svg>{tx("Team", "团队")}
           </button>
           <button className={help ? "on" : ""} onClick={() => setHelp(true)}>
-            <svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="8.5" /><path d="M9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4" /><circle cx="12" cy="16.9" r=".4" /></svg>Help
+            <svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="8.5" /><path d="M9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4" /><circle cx="12" cy="16.9" r=".4" /></svg>{tx("Help", "帮助")}
           </button>
         </nav>
       )}

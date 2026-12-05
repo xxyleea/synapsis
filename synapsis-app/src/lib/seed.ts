@@ -4,12 +4,12 @@ export function person(id: string, name: string, at = Date.now()): Person {
   return { id, name, handle: name.replace(/\W/g, ""), ini: name.slice(0, 2).toUpperCase(), joinedAt: at, lastSeen: 0 };
 }
 
-function coordinator(): Agent {
+function coordinator(zh = false): Agent {
   return {
     id: "coordinator",
-    name: "Coordinator",
+    name: zh ? "协调智能体" : "Coordinator",
     handle: "Coordinator",
-    task: "splitting work and keeping the plan",
+    task: zh ? "拆分任务、维护计划" : "splitting work and keeping the plan",
     threadId: null,
     ownerId: null,
     model: null,
@@ -22,16 +22,18 @@ function coordinator(): Agent {
 }
 
 /** A new server. The demo template has Lia and Utku and the campus-app goal set. */
-export function newServer(slug: string, template: "demo" | "blank" | "build", name?: string): ServerState {
+export function newServer(slug: string, template: "demo" | "blank" | "build", name?: string, lang: "en" | "zh" = "en"): ServerState {
   const now = Date.now();
+  const zh = lang === "zh";
   const s: ServerState = {
     slug,
-    name: name || (template === "demo" ? "Campus App Team" : template === "build" ? "Hackathon team" : "New team"),
+    name: name || (template === "demo" ? (zh ? "校园应用团队" : "Campus App Team") : template === "build" ? (zh ? "黑客松团队" : "Hackathon team") : zh ? "新团队" : "New team"),
     template,
+    lang,
     createdAt: now,
     seq: 0,
     people: {},
-    agents: { coordinator: coordinator() },
+    agents: { coordinator: coordinator(zh) },
     conts: {},
     channelOrder: ["launch"],
     threadOrder: [],
@@ -50,7 +52,7 @@ export function newServer(slug: string, template: "demo" | "blank" | "build", na
       id: "launch",
       type: "channel",
       name: "launch",
-      goal: "Launch our campus app at 3 universities · budget HK$50k",
+      goal: zh ? "在 3 所大学上线我们的校园应用 · 预算 HK$50k" : "Launch our campus app at 3 universities · budget HK$50k",
       caps: { budget: 50000, currency: "HK$" },
       ownerId: "lia",
       messages: [],
@@ -141,3 +143,56 @@ export const AUDIENCE_RIPPLE: Record<string, { reply: string; replace: { match: 
     add: [{ kind: "Recommendation", text: "Sign-up accepts @connect.hku.hk emails at launch; CUHK and HKUST domains switch on in week 3", tag: "audience" }],
   },
 };
+
+// ------------------------------------------------------------------ Simplified Chinese demo content
+// Same scenario, amounts and tags as the English fixtures above, so the rules and conflicts fire identically.
+export const FIXTURES_ZH: typeof FIXTURES = {
+  growth: [
+    { kind: "Recommendation", text: "在港大、中大和科大招募校园大使，带来第一批注册用户", tag: "budget", amount: 35000 },
+    { kind: "Recommendation", text: "第二周联合学生社团举办一场上线活动", tag: null, amount: null },
+    { kind: "Recommendation", text: "做推荐码，让校园大使能追踪自己带来了多少人", tag: "referrals", amount: null },
+  ],
+  pricing: [{ kind: "Recommendation", text: "面向所有新用户的首月 5 折活动", tag: "budget", amount: 25000 }],
+};
+
+export const PR_FIXTURE_ZH = {
+  ...PR_FIXTURE,
+  title: "新增学生定价档",
+  preview: { title: "校园应用", sub: "学生首月 8 折", cta: "用你的 .edu.hk 邮箱注册" },
+};
+
+export const AUDIENCE_CHOICE_ZH = {
+  ...AUDIENCE_CHOICE,
+  text: "我们先在哪所学校上线？",
+  options: ["港大优先，其余两所第 3 周再上", "三所学校同时上线"],
+};
+
+export const AUDIENCE_RIPPLE_ZH: typeof AUDIENCE_RIPPLE = {
+  growth: {
+    reply: "两份草案都已按港大优先改好。",
+    replace: [
+      { match: /校园大使/, text: "先在港大招募校园大使；第 3 周再扩展到中大和科大", tag: "budget", amount: 20000 },
+      { match: /上线活动/, text: "第二周联合港大学生社团举办上线活动", tag: null, amount: null },
+    ],
+  },
+  pricing: {
+    reply: "折扣只面向港大学生，成本降到不到一半。",
+    replace: [{ match: /折/, text: "港大学生首月 5 折，用 @connect.hku.hk 邮箱验证", tag: "budget", amount: 12000 }],
+  },
+  build: {
+    reply: "上线时注册只需要支持一个邮箱域名了。",
+    replace: [],
+    add: [{ kind: "Recommendation", text: "上线时注册只接受 @connect.hku.hk 邮箱；中大和科大的域名第 3 周再开放", tag: "audience" }],
+  },
+};
+
+/** Chinese words people type when splitting, mapped to the task keys the demo logic reads. */
+export const ZH_TASKS: [RegExp, string, string][] = [
+  [/推广|增长|营销|市场/, "growth", "推广"],
+  [/定价|价格|收费/, "pricing", "定价"],
+  [/开发|代码|构建|技术/, "build", "开发"],
+  [/路演|演示|宣讲/, "pitch", "路演"],
+];
+
+/** Display names for agents in a Chinese room; the @handle stays English so mentions keep working. */
+export const ZH_AGENT_NAMES: Record<string, string> = { Growth: "推广智能体", Pricing: "定价智能体", Code: "代码智能体", Pitch: "路演智能体", Research: "调研智能体", Business: "商业模式智能体" };
