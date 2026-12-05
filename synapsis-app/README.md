@@ -24,7 +24,7 @@ Copy `.env.example` to `.env.local` and replace the `YOUR_...` values. Each part
 
 | Keys | What turns on |
 |---|---|
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Saved state + realtime across server instances, and accounts. Run `supabase/migrations/001_init.sql`, then `002_accounts.sql`, once in the Supabase SQL editor first. |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Saved state + realtime across server instances, and accounts. Run `supabase/migrations/001_init.sql`, `002_accounts.sql` and `003_grants.sql`, in that order, once in the Supabase SQL editor first. |
 | `OPENROUTER_API_KEY` | Live agents for everyone (server key). Members can also paste their own OpenRouter key in Settings; agents they own then run on it. |
 
 Restart `npm run dev` after editing `.env.local`. The top bar shows the mode: Local mode / Saved, and Scripted agents / Live agents.
