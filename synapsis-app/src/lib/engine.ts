@@ -213,7 +213,7 @@ function topics(text: string) {
 }
 
 // ------------------------------------------------------------------ model access
-interface AgentOut { text: string; card?: Card | null; findings?: FindingIn[]; fixture?: boolean; supersedeTag?: string | null; supersedeReason?: string; after?: (s: ServerState, m: Msg) => void }
+interface AgentOut { text: string; card?: Card | null; findings?: FindingIn[]; replaces?: { ids: string[]; reason: string }; fixture?: boolean; supersedeTag?: string | null; supersedeReason?: string; after?: (s: ServerState, m: Msg) => void }
 
 async function callModel(ctx: Ctx, a: Agent | null, system: string, user: string, maxTokens = 600) {
   const row = await load(ctx.slug);
@@ -298,6 +298,8 @@ async function agentSay(ctx: Ctx, aid: string, cid: string, produce: () => Promi
     if (a && a.status === "working") a.status = "idle";
     const m = post(s, cid, { atype: "agent", author: aid, text: out.text, card: out.card || null, ...opts });
     const t = s.conts[cid]?.type === "thread" ? (s.conts[cid] as Thread) : null;
+    // Retire the drafts this message replaces before counting the new ones, so budget rules never see both.
+    for (const id of out.replaces?.ids || []) { const f = s.findings[id]; if (f && ["draft", "skipped"].includes(f.status)) { f.status = "superseded"; f.reason = out.replaces!.reason; } }
     if (t && out.findings?.length) {
       if (out.supersedeTag !== undefined) supersedeSameTag(s, aid, t.id, out.supersedeTag ?? null, out.supersedeReason || "replaced by a revised plan");
       const ids = out.findings.map((f) => addFinding(s, t.id, aid, m.id, f, !!out.fixture).id);
@@ -669,9 +671,9 @@ async function rippleAgent(ctx: Ctx, aid: string, did: string, scripted: boolean
     text: `${by} approved “${short}”. ${reply || "Updated my drafts to match."}`,
     findings,
     fixture: scripted,
+    replaces: { ids: changes.map((c) => c.id), reason: `updated after ${by} approved “${short}”` },
     after: (st: ServerState, m: Msg) => {
       const ids = (m.card?.ids as string[]) || [];
-      for (const c of changes) { const f = st.findings[c.id]; if (f && ["draft", "skipped"].includes(f.status)) { f.status = "superseded"; f.reason = `updated after ${by} approved “${short}”`; } }
       for (const id of ids) if (st.findings[id]) { st.findings[id].because = did; st.findings[id].suggest = null; }
       setRow(st, "updated", ids);
       runRules(st, (st.conts[a.threadId!] as Thread).channelId, st.findings[did]?.decidedBy || undefined);
