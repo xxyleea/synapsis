@@ -9,6 +9,7 @@ import { Home } from "./app/Home";
 import { Join } from "./app/Join";
 import { Modals } from "./app/Modals";
 import { Ripple } from "./app/Ripple";
+import { isMine } from "@/lib/decisions";
 import { parentOf } from "@/lib/tree";
 import { HelpButton, HelpPanel } from "./app/Help";
 import { RightPanel } from "./app/RightPanel";
@@ -219,7 +220,7 @@ export default function App({ slug }: { slug: string }) {
 
   return (
     <UICtx.Provider value={ui}>
-      <div className={`app ${showSide ? "showside" : ""} ${showRight ? "showright" : ""}`}>
+      <div className={`app ${showSide ? "showside" : ""} ${showRight ? "showright" : ""} ${v === "home" ? "athome" : "inchat"}`}>
         <nav className="rail">
           <div className="logo" title="Synapsis"><Logo /></div>
           <a className="srv on" title={S.name} href={`/s/${S.slug}`}>{S.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase()}</a>
@@ -248,6 +249,24 @@ export default function App({ slug }: { slug: string }) {
       <Ripple />
       <Modals modal={modal} />
       {help ? <HelpPanel onClose={() => setHelp(false)} /> : <HelpButton onOpen={() => setHelp(true)} />}
+      {/* Phones: a tab bar on the top-level screens, like Slack and Discord. Inside a chat it hides and the header has a back button. */}
+      {(v === "home" || showSide || showRight) && (
+        <nav className="mtabs" aria-label="Sections">
+          <button className={v === "home" && !showSide && !showRight ? "on" : ""} onClick={() => { setShowSide(false); setShowRight(false); go("home"); }}>
+            <svg viewBox="0 0 24 24" aria-hidden><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" /></svg>Home
+            {items.filter((i) => isMine(i, me) && !i.later).length > 0 && <i>{items.filter((i) => isMine(i, me) && !i.later).length}</i>}
+          </button>
+          <button className={showSide ? "on" : ""} onClick={() => { setShowRight(false); setShowSide(true); }}>
+            <svg viewBox="0 0 24 24" aria-hidden><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H10l-4 3v-3H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /></svg>Chats
+          </button>
+          <button className={showRight ? "on" : ""} onClick={() => { setShowSide(false); setShowRight(true); }}>
+            <svg viewBox="0 0 24 24" aria-hidden><circle cx="9" cy="9" r="3.2" /><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6" /><circle cx="17" cy="9.5" r="2.4" /><path d="M16 14.6c2.3.1 3.9 1.5 4.5 4.4" /></svg>Team
+          </button>
+          <button onClick={() => setHelp(true)}>
+            <svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="8.5" /><path d="M9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4" /><circle cx="12" cy="16.9" r=".4" /></svg>Help
+          </button>
+        </nav>
+      )}
       {toastT && <Toast key={toastT.id} t={toastT} />}
     </UICtx.Provider>
   );

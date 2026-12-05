@@ -527,3 +527,42 @@ button.tw:hover{color:var(--tx);background:var(--hi)}
 .ripple .rf{font-size:12.5px;color:var(--mut);padding:10px 4px 0}.ripple .rf b{color:var(--tx);font-weight:600}
 .because{color:var(--acc)!important}
 @media (max-width:1100px){.ripple{right:16px}}
+
+/* phones: Slack/Discord-style layout for the browser */
+.mtabs{display:none}
+@supports (height:100dvh){.app{grid-template-rows:100dvh;height:100dvh}}
+@media (max-width:760px){
+  .mtabs{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(20,20,23,.985);backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);box-shadow:0 -1px 0 var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+  .mtabs button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0 4px;font-size:11px;font-weight:600;color:var(--dim);position:relative;border-radius:10px}
+  .mtabs button svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .mtabs button.on{color:var(--tx)}
+  .mtabs button i{position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--acc);color:#1a0d06;font:700 11px/18px var(--sans);font-style:normal}
+  /* lists open full screen above the tab bar, like a phone app's second tab */
+  .side,.rp{width:100%!important;bottom:calc(64px + env(safe-area-inset-bottom))!important;box-shadow:none}
+  .side{padding:14px 12px}
+  .app.showside .scrim,.app.showright .scrim{display:none!important}
+  .it{padding:11px 10px;font-size:15px}.it.sub{padding-left:28px;font-size:14px}
+  .home{padding:18px 16px calc(96px + env(safe-area-inset-bottom))}
+  .home .hd{flex-direction:column;align-items:flex-start;gap:4px}
+  .live{display:none}
+  .big1{flex-wrap:wrap}.big1 .a{margin-left:42px;font-size:16px}
+  .fa,.acts{flex-wrap:wrap}
+  .helpb{display:none}
+  .helpp{bottom:calc(76px + env(safe-area-inset-bottom))!important}
+  .app.inchat .helpp{bottom:12px!important}
+  .toast{bottom:calc(84px + env(safe-area-inset-bottom));max-width:92vw}
+  .app.inchat ~ .toast{bottom:84px}
+  .ripple{left:8px;right:8px;width:auto;bottom:calc(76px + env(safe-area-inset-bottom));background:rgba(29,29,33,.97)}
+  /* in a chat: header with a back button, composer at the bottom, no tab bar */
+  .top{height:52px;gap:6px}
+  .top .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:16px}
+  .tbtn{height:38px;min-width:38px}.tbtn.icon{width:38px}
+  .tbtn.back{border:0;font-size:28px;line-height:1;padding-bottom:3px}
+  .tbtn.sbs,.tbtn.menu1,.tbtn.mobile.r{display:none}
+  .comp{margin:4px 8px calc(8px + env(safe-area-inset-bottom))}
+  .comp input,.comp textarea,.ed,input,textarea,select{font-size:16px}
+  /* dialogs become bottom sheets */
+  .ov{place-items:end stretch;z-index:40}
+  .mx,.mx.narrow{width:100%;max-height:88dvh;border-radius:20px 20px 0 0;padding:22px 18px calc(22px + env(safe-area-inset-bottom));animation:sheet .26s cubic-bezier(.2,.8,.2,1)}
+}
+@keyframes sheet{from{transform:translateY(40px);opacity:0}}

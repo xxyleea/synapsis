@@ -126,7 +126,7 @@ export function TopBar({ onSide, onPanel }: { onSide: () => void; onPanel: () =>
 
   return (
     <div className="top">
-      <button className="tbtn icon mobile" onClick={onSide} aria-label="Channels">☰</button>
+      {c ? <button className="tbtn icon mobile back" onClick={onSide} aria-label="Back to chats">‹</button> : <button className="tbtn icon mobile menu1" onClick={onSide} aria-label="Channels">☰</button>}
       <span className="n">{title}</span>
       <span className="d">{desc}</span>
       <div className="tools">
@@ -136,7 +136,7 @@ export function TopBar({ onSide, onPanel }: { onSide: () => void; onPanel: () =>
           <button className="tbtn" onClick={() => ui.setModal({ type: "split", cid: c.id })} title={c.type === "channel" ? "Split this channel into sub-threads, each with an owner and an agent" : "Split this sub-thread into smaller sub-threads. They read its decisions; their own stay with them."}><SplitIcon /><span className="lb">Split</span></button>
         )}
         {c && (c.type === "thread" || childrenOf(ui.S, c.id).some((t) => !t.merged)) && (
-          <button className={`tbtn ${ui.side ? "on" : ""}`} onClick={() => {
+          <button className={`tbtn sbs ${ui.side ? "on" : ""}`} onClick={() => {
             if (ui.side) return ui.closeSide();
             if (c.type === "thread") return ui.openSide(c.id);
             const t = childrenOf(ui.S, c.id).find((x) => !x.merged);
