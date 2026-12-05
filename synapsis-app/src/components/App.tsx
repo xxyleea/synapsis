@@ -14,6 +14,7 @@ import { parentOf } from "@/lib/tree";
 import { HelpButton, HelpPanel } from "./app/Help";
 import { RightPanel } from "./app/RightPanel";
 import { Sidebar } from "./app/Sidebar";
+import { SideResize } from "./app/SideResize";
 import { TopBar } from "./app/TopBar";
 import { Logo, UICtx, type Modal, type Tab, type ToastKind, type UI } from "./app/ui";
 
@@ -241,6 +242,7 @@ export default function App({ slug }: { slug: string }) {
           <Link className="srv" title="New server" href="/">+</Link>
         </nav>
         <Sidebar />
+        <SideResize />
         <main>
           <TopBar onSide={() => setShowSide((x) => !x)} onPanel={() => setShowRight((x) => !x)} />
           {v === "home" ? <Home /> : side ? (
