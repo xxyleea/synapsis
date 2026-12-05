@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Synapsis: your team and its agents, in one room</title>
+<meta name="description" content="Agents draft, people approve with one click, and every agent builds on that approved memory, with the source and the approver on each decision.">
+<meta property="og:title" content="Synapsis">
+<meta property="og:description" content="Where a small team's AI work becomes approved decisions.">
+<meta property="og:image" content="media/ripple.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..700&family=Noto+Serif+SC:wght@400;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="amb" aria-hidden="true"></div>
+<div class="spot" aria-hidden="true"></div>
+<header class="top"><div class="wrap bar">
+  <a class="brand" href="#">
+    <span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l5 9 5-9" fill="none" stroke="#1a0d06" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7" cy="7" r="2.3" fill="#1a0d06"/><circle cx="17" cy="7" r="2.3" fill="#1a0d06"/><circle cx="12" cy="16.5" r="2.3" fill="#1a0d06"/></svg></span>
+    Synapsis
+  </a>
+  <span class="tr"><button class="langt" type="button" aria-label="切换到中文"><span data-l="zh">中</span><span data-l="en">EN</span></button>
+  <a class="lnk" href="https://synapsis-1xom.onrender.com/try" data-zh="打开应用">Open the app</a></span>
+</div></header>
+
+<main>
+  <section class="hero wrap">
+    <h1 data-zh="AI 现在还是一个人在用。<br><em>我们让整个团队一起用。</em>">AI is still single-player.<br><em>We make it multiplayer.</em></h1>
+    <p class="lead" data-zh="团队和 AI 智能体在同一个实时空间里协作。智能体起草，人来批准，每个智能体都基于团队定下的内容继续工作。">Your team and its agents in one live room. Agents draft, people approve, and every agent builds on what the team agreed.</p>
+    <a class="btn" href="https://synapsis-1xom.onrender.com/try" data-zh="试用在线演示">Try the live demo</a>
+    <p class="note" data-zh="无需注册，无需 API 密钥，会为你单独开一个演示空间。<a href=&quot;#aha&quot;>或者先在这里点一下试试 ↓</a>">No sign-up, no API key. Opens your own demo room. <a href="#aha">Or try one click here ↓</a></p>
+  </section>
+
+  <section class="aha wrap" id="aha">
+    <h2 class="sec" data-zh="批准一次，所有智能体一起更新。">Approve once. Every agent updates.</h2>
+    <p class="sub" data-zh="你是 Lia。三个智能体正在起草校园上线方案。请你做一个决定。">You're Lia. Three agents are drafting the campus launch. Make one call.</p>
+    <div class="room">
+      <div class="ask glass">
+        <span class="k" data-zh="推广智能体需要你做个选择">Growth Agent needs a choice</span>
+        <h3 data-zh="我们先在哪所学校上线？">Which campus do we launch at first?</h3>
+        <div class="opts">
+          <button class="btn" data-pick="hku" data-zh="港大优先，其余两所第 3 周再上">HKU first, the others in week 3</button>
+          <button class="btn ghost" data-pick="all" data-zh="三所学校同时上线">All three at once</button>
+        </div>
+        <div class="meter" aria-live="polite">
+          <div class="bar2"><span></span></div>
+          <p class="mtx"></p>
+        </div>
+        <button class="again" hidden data-zh="再玩一次">Play again</button>
+      </div>
+      <ol class="agents">
+        <li class="glass" data-a="growth"><div class="ah"><i>G</i><b data-zh="推广智能体">Growth Agent</b><span data-zh="↳ 推广">↳ growth</span><em></em></div><p class="was"></p><p class="now" data-zh="在港大、中大和科大招募校园大使">Campus ambassadors at HKU, CUHK and HKUST</p><span class="amt">HK$35k</span><p class="stamp"></p></li>
+        <li class="glass" data-a="pricing"><div class="ah"><i>P</i><b data-zh="定价智能体">Pricing Agent</b><span data-zh="↳ 定价">↳ pricing</span><em></em></div><p class="was"></p><p class="now" data-zh="所有新用户首月 5 折">50% off the first month for all new users</p><span class="amt">HK$25k</span><p class="stamp"></p></li>
+        <li class="glass" data-a="code"><div class="ah"><i>C</i><b data-zh="代码智能体">Code Agent</b><span data-zh="↳ 开发">↳ build</span><em></em></div><p class="was"></p><p class="now" data-zh="所有学生邮箱都能注册">Sign-up open to every student email</p><span class="amt" data-zh="无费用">no cost</span><p class="stamp"></p></li>
+      </ol>
+    </div>
+    <p class="after" data-zh="没有人在聊天之间复制粘贴。<a href=&quot;https://synapsis-1xom.onrender.com/try&quot;>现在和你的团队一起试试 →</a><br><a class=&quot;clip&quot; href=&quot;media/ripple.mp4&quot;>或者看看真实应用里的效果，17 秒</a>">Nobody copied anything between chats. <a href="https://synapsis-1xom.onrender.com/try">Now do it with your own team →</a><br><a class="clip" href="media/ripple.mp4">Or watch it in the real app, 17 seconds</a></p>
+  </section>
+
+  <section class="videos wrap">
+    <figure class="vid glass">
+      <div class="frame">
+        <video src="media/story.mp4" poster="media/story.jpg" preload="none" playsinline></video>
+        <button class="play" aria-label="Play the story"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg></button>
+      </div>
+      <figcaption><h2 data-zh="故事">The story</h2><p data-zh="一支虚构的黑客松团队用 Synapsis 做出了 Synapsis。89 秒。（英文）">A made-up hackathon team builds Synapsis with Synapsis. 89 seconds.</p></figcaption>
+    </figure>
+    <figure class="vid glass">
+      <div class="frame">
+        <video src="media/features.mp4" poster="media/features.jpg" preload="none" playsinline></video>
+        <button class="play" aria-label="Play the feature tour"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg></button>
+      </div>
+      <figcaption><h2 data-zh="功能">The features</h2><p data-zh="先看联动更新，再看另外十一个功能。84 秒。（英文）">The ripple, then eleven more features. 84 seconds.</p></figcaption>
+    </figure>
+  </section>
+
+  <section class="feats wrap">
+    <h2 class="sec" data-zh="只有一起工作时才会发生的三个瞬间">Three moments that only happen together</h2>
+    <ol class="three">
+      <li class="glass"><span class="k" data-zh="01 · 时间">01 · Time</span><h3 data-zh="开发的智能体读到了市场方案">The developer's agent reads the marketing plan</h3><p data-zh="推荐码要做 6 天，周五就上线。没人去问，它自己发现了。负责人点一下就能决定。">Referral codes need 6 days; launch is Friday. Nobody asked. The owner decides in one click.</p></li>
+      <li class="glass"><span class="k" data-zh="02 · 预算">02 · Budget</span><h3 data-zh="批准一项，其余自动重排">One approval re-plans the rest</h3><p data-zh="两份方案加起来超预算。保留一份，另一个智能体会自己在剩余预算内重新规划。">Two plans overrun the budget. Keep one, and the other agent re-plans to fit by itself.</p></li>
+      <li class="glass"><span class="k" data-zh="03 · 代码">03 · Code</span><h3 data-zh="同一个 PR，两种看法">Same PR, two readings</h3><p data-zh="市场同事用大白话改文案，开发同事批准代码，然后上线。">Marketing edits the copy in plain words. The developer approves the code. Then it ships.</p></li>
+    </ol>
+    <details class="more">
+      <summary data-zh="其他功能">Everything else inside</summary>
+      <ul>
+        <li data-zh="<b>拆分</b>：把目标拆成子频道，每个都有负责人和智能体。"><b>Split</b> a goal into sub-threads, each with an owner and an agent.</li>
+        <li data-zh="<b>首页</b>：逐一列出需要你做的决定。"><b>Home</b> shows what needs you, one decision at a time.</li>
+        <li data-zh="<b>指挥</b>：在任何频道用 @ 指挥任何智能体。"><b>Steer</b> any agent from any thread with @.</li>
+        <li data-zh="<b>选择卡片</b>：点一下按钮就能选定。"><b>Choice cards</b>: pick an option with one button.</li>
+        <li data-zh="<b>记忆</b>：每项决策都保留来源和批准人。"><b>Memory</b> keeps every decision with its source and approver.</li>
+        <li data-zh="<b>合并</b>：子频道带着交接说明合并回去，再<b>导出</b>为 Markdown。"><b>Merge</b> a sub-thread back with a handoff, then <b>export</b> as Markdown.</li>
+      </ul>
+    </details>
+  </section>
+
+  <section class="end wrap">
+    <h2 data-zh="你的空间已经准备好了。">Your room is waiting.</h2>
+    <p class="lead" style="margin-top:-12px" data-zh="两分钟，无需注册。">Two minutes, no sign-up.</p>
+    <a class="btn" href="https://synapsis-1xom.onrender.com/try" data-zh="试用在线演示">Try the live demo</a>
+  </section>
+</main>
+
+<footer class="wrap foot" data-zh="Synapsis · 用 Synapsis 做出来的">Synapsis · built with Synapsis</footer>
+
+<script>
+// Language: 中文 / EN. The saved choice wins; otherwise a Chinese browser opens in Chinese.
+let ZH=(localStorage.getItem('synapsis.lang')||(/^zh/i.test(navigator.language)?'zh':'en'))==='zh';
+const T=(en,zh)=>ZH?zh:en;
+const A={hku:{
+  growth:[["Campus ambassadors at HKU first; add CUHK and HKUST in week 3","先在港大招募校园大使；第 3 周再扩展到中大和科大"],"HK$20k"],
+  pricing:[["50% off the first month for HKU students, verified by @connect.hku.hk email","港大学生首月 5 折，用 @connect.hku.hk 邮箱验证"],"HK$12k"],
+  code:[["Sign-up accepts @connect.hku.hk emails at launch; other campuses switch on in week 3","上线时注册只接受 @connect.hku.hk 邮箱；其他学校第 3 周再开放"],["no cost","无费用"]]},
+  all:null};
+const pickT=c=>Array.isArray(c)?T(c[0],c[1]):c;
+const room=document.querySelector('.room'),meter=room.querySelector('.meter'),again=room.querySelector('.again');
+const initial=()=>[...room.querySelectorAll('.agents li')].map(li=>[li.querySelector('.now').dataset[ZH?'zh':'en']||li.querySelector('.now').textContent,li.querySelector('.amt').dataset[ZH?'zh':'en']||li.querySelector('.amt').textContent]);
+function setMeter(k,cls,msg){meter.querySelector('span').style.width=Math.min(100,k/50*100)+'%';meter.className='meter '+cls;meter.querySelector('.mtx').innerHTML=msg}
+function reset(){room.classList.remove('done');room.querySelectorAll('[data-pick]').forEach(b=>{b.disabled=false;b.classList.remove('picked')});again.hidden=true;
+  const ini=initial();room.querySelectorAll('.agents li').forEach((li,i)=>{li.className='glass';li.querySelector('.now').textContent=ini[i][0];li.querySelector('.amt').textContent=ini[i][1];li.querySelector('.was').textContent='';li.querySelector('.stamp').textContent='';li.querySelector('em').textContent=''});
+  setMeter(60,'over',T('Plans total <b>HK$60k</b> of a HK$50k budget. Over by HK$10k.','方案合计 <b>HK$60k</b>，预算 HK$50k，超出 HK$10k。'))}
+room.querySelectorAll('[data-pick]').forEach(b=>b.addEventListener('click',()=>{
+  const pick=b.dataset.pick,label=b.textContent;
+  if(innerWidth<820)room.querySelector('.agents').scrollIntoView({behavior:'smooth',block:'start'});
+  room.querySelectorAll('[data-pick]').forEach(x=>{x.disabled=true;x.classList.toggle('picked',x===b)});
+  room.querySelectorAll('.agents li').forEach((li,i)=>{
+    const em=li.querySelector('em');
+    setTimeout(()=>{li.classList.add('busy');em.textContent=T('rewriting…','改写中…')},150+i*250);
+    setTimeout(()=>{
+      li.classList.remove('busy');const c=A[pick]&&A[pick][li.dataset.a];
+      if(!c){li.classList.add('same');em.textContent=T('nothing to change','无需修改');return}
+      li.querySelector('.was').textContent=li.querySelector('.now').textContent;
+      li.querySelector('.now').textContent=pickT(c[0]);li.querySelector('.amt').textContent=pickT(c[1]);
+      li.querySelector('.stamp').textContent=T('Updated for “'+label+'”, approved by you','已按“'+label+'”更新，由你批准');
+      li.classList.add('upd');em.textContent=T('updated','已更新');
+    },1100+i*550);
+  });
+  setTimeout(()=>{room.classList.add('done');again.hidden=false;
+    pick==='hku'?setMeter(32,'ok',T('Plans now total <b>HK$32k</b> of HK$50k. The budget conflict cleared itself.','方案合计降到 <b>HK$32k</b>，预算 HK$50k。预算冲突自动消除了。')):setMeter(60,'over',T('Still <b>HK$60k</b> of HK$50k. Synapsis flags the conflict for you to settle.','仍是 <b>HK$60k</b>，预算 HK$50k。Synapsis 会标出冲突，交给你来定。'))},2500);
+}));
+again.addEventListener('click',reset);
+function applyLang(){
+  document.documentElement.lang=ZH?'zh-CN':'en';
+  document.title=T('Synapsis: your team and its agents, in one room','Synapsis：团队和 AI 智能体，在同一个空间里');
+  document.querySelectorAll('[data-zh]').forEach(el=>{if(el.dataset.en===undefined)el.dataset.en=el.innerHTML;el.innerHTML=ZH?el.dataset.zh:el.dataset.en});
+  document.querySelectorAll('a[href*="onrender.com/try"]').forEach(a=>{a.href=a.href.replace(/\?lang=zh$/,'')+(ZH?'?lang=zh':'')});
+  document.querySelectorAll('.langt [data-l]').forEach(s=>s.classList.toggle('on',(s.dataset.l==='zh')===ZH));
+  document.querySelector('.langt').setAttribute('aria-label',ZH?'Switch to English':'切换到中文');
+  reset();
+}
+document.querySelector('.langt').addEventListener('click',()=>{ZH=!ZH;localStorage.setItem('synapsis.lang',ZH?'zh':'en');applyLang()});
+applyLang();
+
+document.querySelectorAll('.frame').forEach(f=>{
+  const v=f.querySelector('video'),b=f.querySelector('.play');
+  b.addEventListener('click',()=>{
+    document.querySelectorAll('video').forEach(o=>{if(o!==v)o.pause()});
+    v.controls=true;v.play();f.classList.add('on');
+  });
+  v.addEventListener('ended',()=>{f.classList.remove('on');v.controls=false;v.load()});
+});
+</script>
+<script>
+// Cursor spotlight: move the light with the pointer, one update a frame.
+(()=>{const sp=document.querySelector(".spot");if(!sp||!matchMedia("(hover:hover)").matches)return;let x=0,y=0,q=0;
+addEventListener("pointermove",e=>{x=e.clientX;y=e.clientY;sp.classList.add("on");if(!q)q=requestAnimationFrame(()=>{q=0;sp.style.setProperty("--mx",x+"px");sp.style.setProperty("--my",y+"px")})},{passive:true});
+document.documentElement.addEventListener("pointerleave",()=>sp.classList.remove("on"))})();
+</script>
+</body>
+</html>

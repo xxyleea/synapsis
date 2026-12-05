@@ -1,0 +1,86 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>2 · Board</title><link rel="stylesheet" href="base.css">
+<style>
+.app{display:flex;flex-direction:column;height:100vh}
+header{display:flex;align-items:center;gap:14px;padding:14px 22px;border-bottom:1px solid var(--line);background:var(--p1)}
+header .t{font-weight:700;font-size:16px}
+header .goal{color:var(--mut)}
+.people{display:flex;margin-left:auto}
+.people .av{margin-left:-6px;border:2px solid var(--p1)}
+.bud{padding:14px 22px 6px;display:flex;align-items:center;gap:16px}
+.bud .bar{flex:1;height:12px;border-radius:6px;background:var(--hi);display:flex;overflow:visible;position:relative}
+.bud .seg{height:100%}.bud .g1{width:70%;background:var(--ok);border-radius:6px 0 0 6px}.bud .p1{width:50%;background:repeating-linear-gradient(45deg,var(--bad) 0 6px,rgba(255,93,108,.4) 6px 12px);border-radius:0 6px 6px 0;max-width:30%;}
+.bud .over{position:absolute;right:-2px;top:-20px;font-size:12px;color:var(--bad);font-weight:600}
+.bud .capl{position:absolute;right:0;top:-3px;bottom:-3px;width:2px;background:var(--tx)}
+.bud .k{font-size:12px;color:var(--mut);white-space:nowrap}
+.cols{flex:1;display:grid;grid-template-columns:repeat(3,1fr) 320px;gap:14px;padding:14px 22px 22px;overflow:hidden}
+.col{background:var(--p1);border:1px solid var(--line);border-radius:16px;display:flex;flex-direction:column;min-height:0}
+.ch{padding:14px 16px;border-bottom:1px solid var(--line)}
+.ch .n{display:flex;align-items:center;gap:8px;font-weight:700}
+.ch .n .open{margin-left:auto;font-size:12px;color:var(--mut);font-weight:500}
+.ch .s{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mut);margin-top:6px}
+.body{padding:12px;display:flex;flex-direction:column;gap:10px;flex:1;overflow:hidden}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.card .k{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--mut)}
+.card .t{font-weight:500;margin:6px 0}
+.card .a{font:600 14px "JetBrains Mono"}
+.card .row{display:flex;align-items:center;gap:8px;margin-top:10px}
+.card.conf{border-color:rgba(255,93,108,.5);box-shadow:0 0 0 3px var(--badS)}
+.card.done{opacity:.55}
+.card.done .t{text-decoration:line-through}
+.card.live{border-style:dashed;color:var(--mut)}
+.rt{display:flex;gap:6px;margin-left:auto}
+.ico{width:30px;height:30px;border-radius:8px;border:1px solid var(--line2);display:grid;place-items:center;color:var(--mut);font-size:13px}
+.mini{margin:0 12px 12px;border:1px solid var(--line);border-radius:10px;padding:9px 12px;color:var(--dim);font-size:13px}
+.col.new{border-style:dashed;background:transparent;align-items:center;justify-content:center;color:var(--mut);text-align:center;gap:8px}
+.col.new .plus{width:44px;height:44px;border-radius:12px;border:1px dashed var(--line2);display:grid;place-items:center;font-size:22px}
+.mem{background:linear-gradient(180deg,rgba(90,208,138,.06),transparent 40%),var(--p1)}
+.dec{display:flex;gap:10px;padding:10px 4px;border-bottom:1px solid var(--line)}
+.dec .ck{width:20px;height:20px;border-radius:6px;background:var(--okS);color:var(--ok);display:grid;place-items:center;font-size:12px;font-weight:800;flex:none}
+.dec .t{font-size:13px;font-weight:500}.dec .s{font-size:11px;color:var(--mut)}
+.mf{padding:12px;border-top:1px solid var(--line)}
+.mf .btn{width:100%}
+.mf .h{font-size:12px;color:var(--mut);text-align:center;margin-top:8px}
+/* connector */
+.pin{position:absolute;left:calc(22px + (100vw - 44px - 320px - 42px)/3 + 14px + 12px);top:312px;width:310px;z-index:3;background:var(--p2);border:1px solid rgba(255,93,108,.6);border-radius:14px;padding:12px 14px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.pin .h{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px}
+.pin p{font-size:12px;color:var(--mut);margin:4px 0 10px}
+.pin .row{display:flex;align-items:center;gap:12px}
+</style></head><body>
+<div class="app">
+<header><div class="logo"></div><span class="t"># launch</span><span class="goal">Launch our campus app at 3 universities</span>
+  <span class="chip">Board</span><span class="chip" style="background:transparent">Chat</span><span class="chip" style="background:transparent">History</span>
+  <div class="people"><div class="av lia">L<span class="dot"></span></div><div class="av utku">U<span class="dot"></span></div><div class="av ai">✦</div><div class="av ai">+3</div></div></header>
+<div class="bud"><span class="k">Budget</span><div class="bar"><i class="seg g1"></i><i class="seg p1"></i><i class="capl"></i><span class="over">HK$10k over if both pass</span></div><span class="k mono">HK$35k approved · HK$25k pending · cap HK$50k</span></div>
+<div class="cols">
+  <div class="col">
+    <div class="ch"><div class="n"># growth<span class="open">Open chat ↗</span></div><div class="s"><span class="av sm lia">L</span>Lia · <span class="av sm ai">G</span>Growth Agent is writing <span class="typing"><i></i><i></i><i></i></span></div></div>
+    <div class="body">
+      <div class="card conf"><div class="k">Finding · Growth Agent</div><div class="t">Campus ambassadors at HKU, CUHK and HKUST</div><div class="a">HK$35,000</div></div>
+      <div class="card"><div class="k">Finding · suggests keep</div><div class="t">Week-2 launch event with student societies</div><div class="row"><span class="mut" style="font-size:12px">No cost</span><div class="rt"><span class="ico">✕</span><span class="ico">✎</span><span class="ico" style="color:var(--ok)">✓</span></div></div></div>
+      <div class="card live">Lia: <span class="men">@Growth</span> start with HKU only → re-planning…</div>
+    </div>
+    <div class="mini">Steer #growth…</div>
+  </div>
+  <div class="col">
+    <div class="ch"><div class="n"># pricing<span class="open">Open chat ↗</span></div><div class="s"><span class="av sm utku">U</span>Utku · <span class="av sm ai">P</span>Pricing Agent · waits for decision</div></div>
+    <div class="body">
+      <div class="card conf"><div class="k">Finding · Pricing Agent</div><div class="t">50% off the first month for every new user</div><div class="a">HK$25,000</div></div>
+      <div style="height:150px"></div><div class="card done"><div class="k">Rejected by Utku</div><div class="t">Free premium tier for a year</div></div>
+    </div>
+    <div class="mini">Steer #pricing…</div>
+  </div>
+  <div class="col new"><div class="plus">+</div><div style="font-weight:600;color:var(--tx)">New sub-thread</div><div style="font-size:12px;max-width:200px">Give it a task, an owner and an agent. Or ask <span class="men">@Coordinator</span> to split.</div></div>
+  <div class="col mem">
+    <div class="ch"><div class="n"><span class="ok">◆</span> Team memory</div><div class="s">Every agent always reads this</div></div>
+    <div class="body">
+      <div class="dec"><span class="ck">✓</span><div><div class="t">Launch at HKU first, then CUHK and HKUST</div><div class="s">#growth · approved by Lia · 17:05</div></div></div>
+      <div class="dec"><span class="ck">✓</span><div><div class="t">Target first-year students in week 1</div><div class="s">#launch · approved by Utku · 16:58</div></div></div>
+      <div class="lbl" style="padding:10px 4px 0">Drag a card here to approve</div>
+    </div>
+    <div class="mf"><button class="btn off">Wrap up &amp; merge</button><div class="h">2 items still open</div></div>
+  </div>
+</div>
+</div>
+<div class="pin"><div class="h"><span class="bad">⚡</span>These two don't fit together</div><p>HK$60k together, cap is HK$50k. Pick one; the other agent re-plans.</p><div class="row"><button class="btn">Keep growth</button><span class="link">Keep pricing</span><span class="link">Later</span></div></div>
+<script>document.querySelectorAll('.logo').forEach(l=>l.innerHTML='<svg width="18" height="18" viewBox="0 0 20 20"><circle cx="5" cy="6" r="2.4" fill="#fff"/><circle cx="15" cy="6" r="2.4" fill="#fff"/><circle cx="10" cy="15" r="2.4" fill="#fff"/><path d="M5 6L15 6L10 15Z" stroke="#fff" stroke-width="1.5" fill="none"/></svg>')</script>
+</body></html>
