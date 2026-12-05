@@ -84,7 +84,8 @@ export function pendingItems(S: PublicState): Item[] {
       if (!card.approvals.copy) out.push({ id: `${m.id}:copy`, kind: "pr", part: "copy", cid: m.cid, deciderId: copyBy, later: false, createdAt: m.at, msg: m, card });
       if (!card.approvals.code) out.push({ id: `${m.id}:code`, kind: "pr", part: "code", cid: m.cid, deciderId: c.ownerKind === "person" ? c.ownerId : copyBy, later: false, createdAt: m.at + 1, msg: m, card });
     }
-  return out.sort((a, b) => a.createdAt - b.createdAt);
+  const pinned = (i: Item) => (i.kind === "finding" && i.finding.pin ? 1 : 0);
+  return out.sort((a, b) => pinned(b) - pinned(a) || a.createdAt - b.createdAt);
 }
 
 /** Sidebar badge: `mine` = open items this person decides (orange); `total` = everything waiting here (grey). */

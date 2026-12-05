@@ -102,7 +102,21 @@ export interface Finding {
   edited?: boolean;
   options?: string[]; // a choice: pick one, and the card becomes "question: option"
   shipped?: string | null; // e.g. "PR #42" once the Code Agent's change is approved
+  /** Set on a revision: the approved decision that made the agent rewrite this. */
+  because?: string | null;
+  /** Set on a decision whose approval made other agents update their work. */
+  ripple?: Ripple | null;
+  /** Show first on Home (a decision that shapes every thread). */
+  pin?: boolean;
+  /** A choice card that was answered: the picked option is now the decision. */
+  chosen?: boolean;
   createdAt: number;
+}
+
+export interface Ripple {
+  at: number;
+  by: string;
+  rows: { aid: string; tid: string; state: "revising" | "updated" | "unchanged"; fids: string[] }[];
 }
 
 export interface Conflict {

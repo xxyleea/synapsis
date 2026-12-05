@@ -113,3 +113,31 @@ export const BUILD_PR_FIXTURE = {
   test: "12 passed · 1.4s",
   preview: { title: "Synapsis", sub: "One room for your team and its AI agents. Every decision becomes shared memory.", cta: "Join the waitlist" },
 };
+
+/** The demo's one decision that shapes every thread. Posted by the Growth Agent once every agent has drafted. */
+export const AUDIENCE_CHOICE = {
+  kind: "Decision" as const,
+  text: "Which campus do we launch at first?",
+  tag: "audience",
+  options: ["HKU first, the others in week 3", "All three at once"],
+};
+
+/** What each agent rewrites once "HKU first" is approved: old draft (by text) → revision. */
+export const AUDIENCE_RIPPLE: Record<string, { reply: string; replace: { match: RegExp; text: string; tag: string | null; amount: number | null }[]; add?: { kind: "Recommendation"; text: string; tag: string }[] }> = {
+  growth: {
+    reply: "Updated both drafts for HKU first.",
+    replace: [
+      { match: /ambassadors/i, text: "Campus ambassadors at HKU first; add CUHK and HKUST in week 3", tag: "budget", amount: 20000 },
+      { match: /launch event/i, text: "Launch event in week 2 with HKU student societies", tag: null, amount: null },
+    ],
+  },
+  pricing: {
+    reply: "Narrowed the discount to HKU students, so it costs less than half.",
+    replace: [{ match: /discount/i, text: "50% off the first month for HKU students, verified by a @connect.hku.hk email", tag: "budget", amount: 12000 }],
+  },
+  build: {
+    reply: "Sign-up only needs one email domain at launch now.",
+    replace: [],
+    add: [{ kind: "Recommendation", text: "Sign-up accepts @connect.hku.hk emails at launch; CUHK and HKUST domains switch on in week 3", tag: "audience" }],
+  },
+};

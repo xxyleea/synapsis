@@ -18,6 +18,12 @@ const firstThread = (ui: UI) => ui.S.threadOrder.map((id) => ui.S.conts[id]).fin
 
 const GUIDES: Guide[] = [
   {
+    id: "ripple", title: "Approve once, watch every agent update",
+    what: "One decision reaches every agent in the room. Each rewrites its own work to match, and says whose approval it followed.",
+    steps: ["On Home, the Growth Agent asks which campus to launch at first.", "Pick “HKU first”.", "Growth, Pricing and the Code Agent each rewrite their drafts within seconds. Nobody copied anything, and the budget conflict clears itself."],
+    go: (ui) => ui.go("home"), goLabel: "Go to Home",
+  },
+  {
     id: "invite", title: "Invite a teammate",
     what: "Everyone in the server sees the same chats, agents and decisions, live.",
     steps: ["Open the team menu (the server name, top left) → Copy invite link.", "Open the link in a private window and join under another name.", "Keep both windows side by side for the rest of the tour."],
@@ -117,11 +123,12 @@ export function HelpButton({ onOpen }: { onOpen: () => void }) {
 
 export function HelpPanel({ onClose }: { onClose: () => void }) {
   const ui = useUI();
+  const list = GUIDES.filter((g) => g.id !== "ripple" || ui.S.template === "demo");
   const key = `synapsis.help.${ui.S.slug}`;
   const [done, setDone] = useState<Set<string>>(() => {
     try { return new Set(JSON.parse(localStorage.getItem(key) || "[]")); } catch { return new Set(); }
   });
-  const [open, setOpen] = useState<string | null>(() => GUIDES.find((g) => !done.has(g.id))?.id || null);
+  const [open, setOpen] = useState<string | null>(() => list.find((g) => !done.has(g.id))?.id || null);
   useEffect(() => { localStorage.setItem(key, JSON.stringify([...done])); }, [done, key]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -135,13 +142,13 @@ export function HelpPanel({ onClose }: { onClose: () => void }) {
       <div className="hh">
         <div>
           <b>Try every feature</b>
-          <div className="mut" style={{ fontSize: 12 }}>{done.size} of {GUIDES.length} done · tip: use two windows to play two people</div>
+          <div className="mut" style={{ fontSize: 12 }}>{done.size} of {list.length} done · tip: use two windows to play two people</div>
         </div>
         <button className="tbtn icon" onClick={onClose} aria-label="Close help">×</button>
       </div>
-      <div className="hbar"><span style={{ width: `${(done.size / GUIDES.length) * 100}%` }} /></div>
+      <div className="hbar"><span style={{ width: `${(done.size / list.length) * 100}%` }} /></div>
       <div className="hl">
-        {GUIDES.map((g, i) => {
+        {list.map((g, i) => {
           const isOpen = open === g.id;
           const ok = done.has(g.id);
           return (
@@ -155,7 +162,7 @@ export function HelpPanel({ onClose }: { onClose: () => void }) {
                   <ol>{g.steps.map((s, j) => <li key={j}>{s}</li>)}</ol>
                   <div className="ha">
                     {g.go && <button className="btn sm" onClick={() => g.go!(ui)}>{g.goLabel}</button>}
-                    <button className="btn ghost sm" onClick={() => { tick(g.id); if (!ok) setOpen(GUIDES[i + 1]?.id || null); }}>{ok ? "Mark not done" : "Done, next"}</button>
+                    <button className="btn ghost sm" onClick={() => { tick(g.id); if (!ok) setOpen(list[i + 1]?.id || null); }}>{ok ? "Mark not done" : "Done, next"}</button>
                   </div>
                 </div>
               )}

@@ -1,4 +1,5 @@
 "use client";
+import { BecauseLine } from "./Ripple";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { Channel, Finding, Thread } from "@/lib/types";
 import { approvedBudget, isMine, kindLabel, kmoney, money, nameOf, titleOf, where, type Item } from "@/lib/decisions";
@@ -151,13 +152,13 @@ export function DecisionCard({ item, size, primary, actRef, before }: {
         <h2>{nameOf(S, f.author)} {choice ? "needs a choice" : "proposes"}</h2>
         <div className="sub2">{choice ? "Pick one. Every agent builds on it from now on." : "Approve it and every agent builds on it from now on."}</div>
         <div className="big1"><Avatar id={f.author} size="lg" />{text}{f.amount ? <span className="a">{money(f.amount, cur)}</span> : <span className="a dim" style={{ fontSize: 13 }}>no cost</span>}</div>
-        {suggest}{sentBack}{acts}
+        <BecauseLine f={f} big />{suggest}{sentBack}{acts}
       </>
     );
     return (
       <div className={`ic ${primary && mine ? "need" : ""}`}>
         <div className="row"><div style={{ flex: 1, minWidth: 0 }}>{text}<div className="s">{choice ? "Choose one" : f.kind} · {nameOf(S, f.author)}{item.later ? " · saved for later" : ""}{f.edited ? " · edited" : ""}</div></div>{f.amount ? <span className="a">{money(f.amount, cur)}</span> : null}</div>
-        {suggest}{sentBack}{acts}
+        <BecauseLine f={f} />{suggest}{sentBack}{acts}
       </div>
     );
   }

@@ -2,7 +2,7 @@
 // Pure state changes happen inside `mutate`; model calls happen between mutations.
 import { mutate, load, create, storageMode } from "./store";
 import { ask, listModels, parseJSON, CALL_CAP, DEFAULT_MODEL, hasServerKey } from "./llm";
-import { newServer, person, FIXTURES, BUILD_FIXTURES, PR_FIXTURE, BUILD_PR_FIXTURE } from "./seed";
+import { newServer, person, FIXTURES, BUILD_FIXTURES, PR_FIXTURE, BUILD_PR_FIXTURE, AUDIENCE_CHOICE, AUDIENCE_RIPPLE } from "./seed";
 import { ancestors, contextIds, descendants, parentOf } from "./tree";
 import type { Agent, Card, Channel, Conflict, Finding, FindingKind, FindingStatus, Msg, PublicState, ServerState, Thread, PRCard } from "./types";
 
@@ -574,6 +574,109 @@ async function firstPass(ctx: Ctx, aid: string, tid: string, i: number) {
     const fs = Array.isArray(j) ? j.map(cleanFinding).filter(Boolean) as FindingIn[] : [];
     return { text: `First pass on ${a.task}:`, findings: fs.length ? fs : [{ kind: "Recommendation", text: `First draft of the ${a.task} plan is ready for review.` }, { kind: "Open question", text: `What does success look like for ${a.task}?` }] };
   }, {}, delay);
+  if (s0.template === "demo" && fixKey === "pricing") ctx.bg(postAudienceChoice(ctx));
+}
+
+/** Demo: once every agent has drafted, the Growth Agent asks the one question that shapes all three threads. */
+async function postAudienceChoice(ctx: Ctx) {
+  await sleep(700);
+  const s = (await load(ctx.slug))!.state;
+  const g = Object.values(s.agents).find((a) => a.threadId && /growth/.test(a.task));
+  if (!g?.threadId || Object.values(s.findings).some((f) => f.tag === "audience")) return;
+  await agentSay(ctx, g.id, g.threadId, async () => ({
+    text: "One call changes every plan here, so I'd rather the team made it. Whatever you pick, every agent rewrites its work to match:",
+    findings: [{ ...AUDIENCE_CHOICE, options: [...AUDIENCE_CHOICE.options] }],
+    fixture: true,
+    after: (st: ServerState, m: Msg) => { for (const id of (m.card?.ids as string[]) || []) if (st.findings[id]) st.findings[id].pin = true; },
+  }), {}, 900);
+}
+
+// ------------------------------------------------------------------ ripple: one approval, every agent updates
+/** Decisions that reshape other threads: an answered choice card, or a demo decision with a script. */
+function ripplePlan(s: ServerState, d: Finding) {
+  const scripted = s.template === "demo" && d.tag === "audience" && /HKU first/i.test(d.text);
+  if (!scripted && !(d.chosen && s.usage.calls < CALL_CAP)) return null;
+  const agents = Object.values(s.agents).filter((a) => {
+    if (!a.threadId || a.builtin) return false;
+    const t = s.conts[a.threadId] as Thread | undefined;
+    if (!t || t.channelId !== d.channelId || t.merged) return false;
+    if (scripted) return Object.keys(AUDIENCE_RIPPLE).some((k) => a.task.includes(k));
+    return Object.values(s.findings).some((f) => f.author === a.id && f.id !== d.id && ["draft", "skipped"].includes(f.status));
+  });
+  return agents.length ? { scripted, agents: agents.slice(0, 4) } : null;
+}
+
+/** Start the ripple for each newly approved decision. Returns the agents it set working. */
+async function rippleFrom(ctx: Ctx, approved: Finding[]): Promise<Set<string>> {
+  const busy = new Set<string>();
+  for (const d0 of approved) {
+    const plan = await mutate(ctx.slug, (s) => {
+      const d = s.findings[d0.id];
+      const p = d && !d.ripple ? ripplePlan(s, d) : null;
+      if (!d || !p) return null;
+      d.ripple = { at: Date.now(), by: d.decidedBy || "", rows: p.agents.map((a) => ({ aid: a.id, tid: a.threadId!, state: "revising" as const, fids: [] })) };
+      sys(s, d.tid, `${nameOf(s, d.decidedBy)} approved this. ${p.agents.length} agent${p.agents.length > 1 ? "s are" : " is"} updating ${p.agents.length > 1 ? "their" : "its"} work to match.`);
+      return { scripted: p.scripted, ids: p.agents.map((a) => a.id) };
+    });
+    if (!plan) continue;
+    plan.ids.forEach((aid, i) => {
+      busy.add(aid);
+      ctx.bg(rippleAgent(ctx, aid, d0.id, plan.scripted, i));
+    });
+  }
+  return busy;
+}
+
+async function rippleAgent(ctx: Ctx, aid: string, did: string, scripted: boolean, i: number) {
+  await sleep(250 + i * 650);
+  const s = (await load(ctx.slug))!.state;
+  const a = s.agents[aid];
+  const d = s.findings[did];
+  if (!a?.threadId || !d) return;
+  const by = nameOf(s, d.decidedBy);
+  const short = d.text.replace(/^.*?:\s*/, "");
+  const open = Object.values(s.findings).filter((f) => f.author === aid && f.id !== did && ["draft", "skipped"].includes(f.status));
+  type Change = { id: string; text: string; tag: string | null; amount: number | null };
+  let reply = "";
+  const changes: Change[] = [];
+  let add: FindingIn[] = [];
+  if (scripted) {
+    const key = Object.keys(AUDIENCE_RIPPLE).find((k) => a.task.includes(k))!;
+    const sc = AUDIENCE_RIPPLE[key];
+    reply = sc.reply;
+    for (const r of sc.replace) { const f = open.find((x) => r.match.test(x.text)); if (f) changes.push({ id: f.id, text: r.text, tag: r.tag, amount: r.amount }); }
+    add = (sc.add || []).map((x) => ({ ...x }));
+  } else {
+    const ch = s.conts[d.channelId] as Channel;
+    const raw = await callModel(ctx, a, agentSystem(s, a), `${by} just approved a team decision: "${d.text}". Your open drafts:\n${open.map((f) => `${f.id}: ${f.text}${f.amount ? ` (${money(f.amount, ch.caps.currency)})` : ""}`).join("\n")}\nRewrite only the drafts this decision changes, so they follow it exactly. Reply ONLY with JSON {"reply":"one short sentence on what you changed","changes":[{"id":"draft id","text":"revised, one sentence under 25 words","amount": number or null}]}. If nothing changes, return "changes":[].`, 500);
+    const j = parseJSON<{ reply?: string; changes?: { id?: string; text?: string; amount?: number | null }[] }>(raw);
+    reply = String(j?.reply || "");
+    for (const c of j?.changes || []) {
+      const f = open.find((x) => x.id === c.id);
+      if (f && c.text) changes.push({ id: f.id, text: String(c.text).slice(0, 240), tag: f.tag, amount: f.tag === "budget" ? (typeof c.amount === "number" ? c.amount : f.amount) : null });
+    }
+  }
+  const setRow = (st: ServerState, state: "updated" | "unchanged", fids: string[]) => {
+    const row = st.findings[did]?.ripple?.rows.find((r) => r.aid === aid);
+    if (row) { row.state = state; row.fids = fids; }
+  };
+  if (!changes.length && !add.length) {
+    await mutate(ctx.slug, (st) => setRow(st, "unchanged", []));
+    return;
+  }
+  const findings: FindingIn[] = [...changes.map((c) => ({ kind: "Recommendation", text: c.text, tag: c.tag, amount: c.amount })), ...add];
+  await agentSay(ctx, aid, a.threadId, async () => ({
+    text: `${by} approved “${short}”. ${reply || "Updated my drafts to match."}`,
+    findings,
+    fixture: scripted,
+    after: (st: ServerState, m: Msg) => {
+      const ids = (m.card?.ids as string[]) || [];
+      for (const c of changes) { const f = st.findings[c.id]; if (f && ["draft", "skipped"].includes(f.status)) { f.status = "superseded"; f.reason = `updated after ${by} approved “${short}”`; } }
+      for (const id of ids) if (st.findings[id]) { st.findings[id].because = did; st.findings[id].suggest = null; }
+      setRow(st, "updated", ids);
+      runRules(st, (st.conts[a.threadId!] as Thread).channelId, st.findings[did]?.decidedBy || undefined);
+    },
+  }), {}, 900);
 }
 
 // ------------------------------------------------------------------ agents replying
@@ -728,7 +831,8 @@ async function decide(ctx: Ctx, me: string, fids: string[], status: FindingStatu
     return { done };
   });
   if (status === "approved" && res.done.length) {
-    await triggerRelevant(ctx, res.done, new Set());
+    const skip = await rippleFrom(ctx, res.done);
+    await triggerRelevant(ctx, res.done, skip);
     await maybeShip(ctx, res.done);
   }
   return { ok: true };
@@ -743,6 +847,7 @@ async function chooseOption(ctx: Ctx, me: string, fid: string, i: number) {
     if (f.status === "approved") return { error: "Already decided." };
     f.text = `${f.text.replace(/[?:.\s]+$/, "")}: ${o}`.slice(0, 240);
     delete f.options;
+    f.chosen = true;
     f.suggest = null;
     return { ok: true };
   });

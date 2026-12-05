@@ -8,6 +8,7 @@ import { Chat } from "./app/Chat";
 import { Home } from "./app/Home";
 import { Join } from "./app/Join";
 import { Modals } from "./app/Modals";
+import { Ripple } from "./app/Ripple";
 import { parentOf } from "@/lib/tree";
 import { HelpButton, HelpPanel } from "./app/Help";
 import { RightPanel } from "./app/RightPanel";
@@ -244,6 +245,7 @@ export default function App({ slug }: { slug: string }) {
         <RightPanel onClose={() => setShowRight(false)} />
         <div className="scrim" onClick={() => { setShowSide(false); setShowRight(false); }} />
       </div>
+      <Ripple />
       <Modals modal={modal} />
       {help ? <HelpPanel onClose={() => setHelp(false)} /> : <HelpButton onOpen={() => setHelp(true)} />}
       {toastT && <Toast key={toastT.id} t={toastT} />}
