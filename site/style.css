@@ -122,9 +122,10 @@ figcaption p{color:var(--mut);font-size:15px;margin-top:4px}
 @media (hover:none){.spot{display:none}}
 
 
-/* Custom cursor: a rounded orange pointer (mouse only); links and buttons get a lighter one; text fields keep the I-beam */
+
+/* Custom cursor: a rounded orange pointer with a small shadow (mouse only); links and buttons get a lighter one; text fields keep the I-beam */
 @media (hover:hover) and (pointer:fine){
-  html,body{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M5 4 L22 12.2 Q23.4 13 22 13.6 L14.6 15.6 Q13.9 15.8 13.6 16.5 L10.6 23.4 Q10 24.6 9.4 23.3 Z' fill='%23d98a62' stroke='%23d98a62' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") 5 4,auto}
-  a,button,summary,[role=button],label{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M5 4 L22 12.2 Q23.4 13 22 13.6 L14.6 15.6 Q13.9 15.8 13.6 16.5 L10.6 23.4 Q10 24.6 9.4 23.3 Z' fill='%23f0a882' stroke='%23f0a882' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") 5 4,pointer}
+  html,body{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cdefs%3E%3Cfilter id='s' x='-20%' y='-20%' width='150%' height='150%'%3E%3CfeDropShadow dx='0' dy='1' stdDeviation='0.9' flood-color='%23000' flood-opacity='.45'/%3E%3C/filter%3E%3C/defs%3E%3Cpath filter='url%28%23s%29' d='M5 4 L22 12.2 Q23.4 13 22 13.6 L14.6 15.6 Q13.9 15.8 13.6 16.5 L10.6 23.4 Q10 24.6 9.4 23.3 Z' fill='%23d98a62' stroke='%23d98a62' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") 5 4,auto}
+  a,button,summary,[role=button],label{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cdefs%3E%3Cfilter id='s' x='-20%' y='-20%' width='150%' height='150%'%3E%3CfeDropShadow dx='0' dy='1' stdDeviation='0.9' flood-color='%23000' flood-opacity='.45'/%3E%3C/filter%3E%3C/defs%3E%3Cpath filter='url%28%23s%29' d='M5 4 L22 12.2 Q23.4 13 22 13.6 L14.6 15.6 Q13.9 15.8 13.6 16.5 L10.6 23.4 Q10 24.6 9.4 23.3 Z' fill='%23f0a882' stroke='%23f0a882' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") 5 4,pointer}
   input,textarea,[contenteditable]{cursor:text}
 }
