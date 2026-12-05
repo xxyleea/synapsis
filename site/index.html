@@ -15,6 +15,7 @@
 </head>
 <body>
 <div class="amb" aria-hidden="true"></div>
+<div class="spot" aria-hidden="true"></div>
 <header class="top"><div class="wrap bar">
   <a class="brand" href="#">
     <span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l5 9 5-9" fill="none" stroke="#1a0d06" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7" cy="7" r="2.3" fill="#1a0d06"/><circle cx="17" cy="7" r="2.3" fill="#1a0d06"/><circle cx="12" cy="16.5" r="2.3" fill="#1a0d06"/></svg></span>
@@ -144,6 +145,12 @@ document.querySelectorAll('.frame').forEach(f=>{
   });
   v.addEventListener('ended',()=>{f.classList.remove('on');v.controls=false;v.load()});
 });
+</script>
+<script>
+// Cursor spotlight: move the light with the pointer, one update a frame.
+(()=>{const sp=document.querySelector(".spot");if(!sp||!matchMedia("(hover:hover)").matches)return;let x=0,y=0,q=0;
+addEventListener("pointermove",e=>{x=e.clientX;y=e.clientY;sp.classList.add("on");if(!q)q=requestAnimationFrame(()=>{q=0;sp.style.setProperty("--mx",x+"px");sp.style.setProperty("--my",y+"px")})},{passive:true});
+document.documentElement.addEventListener("pointerleave",()=>sp.classList.remove("on"))})();
 </script>
 </body>
 </html>

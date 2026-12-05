@@ -14,7 +14,7 @@ body{position:relative;overflow-x:hidden}
 .glass{background:linear-gradient(160deg,rgba(255,255,255,.075),rgba(255,255,255,.02) 40%,rgba(255,255,255,.035));
   backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 24px 60px -24px rgba(0,0,0,.6)}
-.top{position:sticky;top:0;z-index:10;background:rgba(16,16,18,.55);backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%)}
+.top{position:sticky;top:0;z-index:10;background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.025)),rgba(16,16,18,.38);backdrop-filter:blur(26px) saturate(180%) brightness(1.08);-webkit-backdrop-filter:blur(26px) saturate(180%) brightness(1.08);border-bottom:1px solid rgba(255,255,255,.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 10px 30px -18px rgba(0,0,0,.7)}
 .bar{display:flex;align-items:center;justify-content:space-between;height:68px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;letter-spacing:0}
 .logo{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,#df9a76,#c97558);display:grid;place-items:center}
@@ -115,3 +115,8 @@ figcaption p{color:var(--mut);font-size:15px;margin-top:4px}
   .end{padding:112px 0 88px}
 }
 .after .clip{color:var(--mut);font-weight:500;font-size:14px;text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(255,255,255,.15)}.after .clip:hover{color:var(--tx)}
+
+/* Cursor spotlight: a soft warm light that follows the pointer behind the content; glass cards pick it up through their blur */
+.spot{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:0;transition:opacity .4s;background:radial-gradient(520px circle at var(--mx,50%) var(--my,30%),rgba(217,138,98,.13),rgba(217,138,98,.04) 40%,transparent 70%)}
+.spot.on{opacity:1}
+@media (hover:none){.spot{display:none}}
