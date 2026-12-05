@@ -15,7 +15,7 @@ export interface AskResult {
 }
 
 // A public link: cap model calls across every server on this instance, per UTC day.
-const DAILY_CAP = Number(process.env.SYNAPSIS_DAILY_MAX_CALLS || 2000);
+const DAILY_CAP = Number(process.env.SYNAPSIS_DAILY_MAX_CALLS || 400);
 let day = "", today = 0;
 function spend(): boolean {
   const d = new Date().toISOString().slice(0, 10);

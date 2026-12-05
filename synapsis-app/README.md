@@ -24,10 +24,20 @@ Copy `.env.example` to `.env.local` and replace the `YOUR_...` values. Each part
 
 | Keys | What turns on |
 |---|---|
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Saved state + realtime across server instances. Run `supabase/migrations/001_init.sql` once in the Supabase SQL editor first. |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Saved state + realtime across server instances, and accounts. Run `supabase/migrations/001_init.sql`, then `002_accounts.sql`, once in the Supabase SQL editor first. |
 | `OPENROUTER_API_KEY` | Live agents for everyone (server key). Members can also paste their own OpenRouter key in Settings; agents they own then run on it. |
 
 Restart `npm run dev` after editing `.env.local`. The top bar shows the mode: Local mode / Saved, and Scripted agents / Live agents.
+
+## Accounts (Supabase mode)
+
+Signing in is optional. Anyone can still join a server with just a name; that seat lives in their browser.
+
+- **Sign in** with an email link (Supabase Auth). A signed-in member's seat follows them to any device, and the home page lists their servers.
+- Joining by a name that isn't signed in yet, while signed in, claims that seat for your account.
+- A seat tied to an account only acts for that account: nobody else can type the same name and act as them.
+
+To switch it on: in Supabase, turn on **Authentication > Providers > Email**, and under **Authentication > URL Configuration** set the Site URL to the app's public URL (and add it to Redirect URLs). Supabase's built-in email sender is rate-limited; add your own SMTP before real launch.
 
 ## How it is built
 

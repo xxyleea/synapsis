@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { createClient } from "@supabase/supabase-js";
+import { authHeaders, browserSb, useAccount } from "@/lib/account";
 import type { Channel, PublicState } from "@/lib/types";
 import { kmoney, nameOf, pendingItems, where } from "@/lib/decisions";
 import { Chat } from "./app/Chat";
@@ -52,6 +52,7 @@ const phone = () => typeof window !== "undefined" && window.matchMedia("(max-wid
 export default function App({ slug }: { slug: string }) {
   const [S, setS] = useState<PublicState | null>(null);
   const [me, setMe] = useState<string | null>(null);
+  const acct = useAccount();
   const [loadErr, setLoadErr] = useState("");
   const [view, setView] = useState("home");
   const [modal, setModal] = useState<Modal>(null);
@@ -114,10 +115,8 @@ export default function App({ slug }: { slug: string }) {
     let timer: number | undefined;
     const soon = () => { window.clearTimeout(timer); timer = window.setTimeout(refresh, 60); };
     const poll = window.setInterval(refresh, 20000);
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    if (storage === "supabase" && url && anon) {
-      const sb = createClient(url, anon);
+    const sb = browserSb();
+    if (storage === "supabase" && sb) {
       const ch = sb.channel(`synapsis:${slug}`).on("broadcast", { event: "changed" }, soon).subscribe();
       return () => { window.clearInterval(poll); sb.removeChannel(ch); };
     }
@@ -153,7 +152,7 @@ export default function App({ slug }: { slug: string }) {
 
   // ---------------------------------------------------------------- actions
   const api = useCallback(async (type: string, payload: Record<string, unknown> = {}) => {
-    const r: Record<string, unknown> = await fetch(`/api/s/${slug}/action`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ me: meRef.current, type, ...payload }) })
+    const r: Record<string, unknown> = await fetch(`/api/s/${slug}/action`, { method: "POST", headers: { "content-type": "application/json", ...(await authHeaders()) }, body: JSON.stringify({ me: meRef.current, type, ...payload }) })
       .then((x) => x.json())
       .catch(() => ({ error: "Could not reach the Synapsis server." }));
     if (r.error) toast(String(r.error), "err");
@@ -200,20 +199,31 @@ export default function App({ slug }: { slug: string }) {
     window.setTimeout(() => setFlash(null), 1900);
   }, [go]);
 
-  async function joinAs(name: string) {
-    const r = await fetch(`/api/s/${slug}/join`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) }).then((x) => x.json()).catch(() => ({ error: "Could not reach Synapsis." }));
-    if (r.error) return toast(r.error, "err");
+  async function joinAs(name: string, quiet = false) {
+    const r = await fetch(`/api/s/${slug}/join`, { method: "POST", headers: { "content-type": "application/json", ...(await authHeaders()) }, body: JSON.stringify({ name }) }).then((x) => x.json()).catch(() => ({ error: "Could not reach Synapsis." }));
+    if (r.error) return quiet ? undefined : toast(r.error, "err");
     localStorage.setItem(`synapsis.me.${slug}`, r.id);
     meRef.current = r.id;
     setMe(r.id);
     refresh();
   }
 
+  // Signed in and not seated on this browser yet: take your seat if your account already has one here.
+  const autoJoined = useRef<string | null>(null);
+  useEffect(() => {
+    if (!S || !acct.email || autoJoined.current === acct.email) return;
+    if (me && S.people[me]) return;
+    autoJoined.current = acct.email;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one sign-in check per account, not a render loop
+    joinAs("", true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- joinAs only reads stable refs
+  }, [S, acct.email, me]);
+
   const items = useMemo(() => (S ? pendingItems(S) : []), [S]);
   const setSel = useCallback((id: string, i: number) => setSelMap((m) => ({ ...m, [id]: i })), []);
 
   if (!S) return <div className="center"><div className="jc"><div className="brand"><span className="logo" style={{ margin: 0 }}><Logo /></span>Synapsis</div><p style={{ marginTop: 14 }}>{loadErr || "Loading…"}</p></div></div>;
-  if (!me || !S.people[me]) return <Join S={S} onJoin={joinAs} toast={toastT} />;
+  if (!me || !S.people[me]) return <Join S={S} onJoin={joinAs} toast={toastT} acct={acct} />;
 
   const v = view === "home" || S.conts[view] ? view : "home";
   const side = sideRaw && sideRaw !== v && v !== "home" && S.conts[sideRaw] && !(S.conts[sideRaw] as { merged?: unknown }).merged ? sideRaw : null;

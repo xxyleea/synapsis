@@ -593,3 +593,7 @@ button.tw:hover{color:var(--tx);background:var(--hi)}
   .helpp .ht{font-size:14px;padding:11px 10px}
 }
 @keyframes sheet{from{transform:translateY(40px);opacity:0}}
+
+/* accounts */
+.acct { margin-top: 16px; font-size: 13px; color: var(--mut, #a0a0a8); }
+.acct .lnk { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; }

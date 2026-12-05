@@ -1,5 +1,6 @@
 import { after } from "next/server";
 import { act, Ctx } from "@/lib/engine";
+import { userFrom } from "@/lib/auth";
 
 // Agents keep working after the response is sent (typing, model calls, revisions).
 export const maxDuration = 60;
@@ -9,7 +10,8 @@ export async function POST(req: Request, rc: RouteContext<"/api/s/[slug]/action"
   const body = await req.json().catch(() => ({}));
   const ctx = new Ctx(slug);
   try {
-    const res = await act(ctx, String(body.me || ""), body);
+    const user = await userFrom(req);
+    const res = await act(ctx, String(body.me || ""), body, user?.id ?? null);
     after(() => ctx.drain());
     return Response.json(res);
   } catch (e) {

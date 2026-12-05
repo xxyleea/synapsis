@@ -1,5 +1,6 @@
 import { after } from "next/server";
 import { Ctx, getOrCreate, join } from "@/lib/engine";
+import { userFrom } from "@/lib/auth";
 
 export const maxDuration = 30;
 
@@ -9,7 +10,8 @@ export async function POST(req: Request, rc: RouteContext<"/api/s/[slug]/join">)
   try {
     if (!(await getOrCreate(slug))) return Response.json({ error: "Server not found." }, { status: 404 });
     const ctx = new Ctx(slug);
-    const res = await join(ctx, String(body.name || ""));
+    const user = await userFrom(req);
+    const res = await join(ctx, String(body.name || ""), user?.id ?? null);
     after(() => ctx.drain());
     return Response.json(res);
   } catch (e) {

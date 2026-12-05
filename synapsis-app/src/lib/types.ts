@@ -13,6 +13,8 @@ export interface Person {
   joinedAt: number;
   lastSeen: number;
   role?: string; // e.g. marketing, developer (shown in Members)
+  uid?: string; // signed-in account (Supabase Auth user id) that owns this seat. Never sent to browsers.
+  account?: boolean; // public only: this seat belongs to a signed-in account
 }
 
 export interface Agent {

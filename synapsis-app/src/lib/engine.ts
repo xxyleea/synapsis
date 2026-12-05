@@ -1,6 +1,6 @@
 // Synapsis product logic: commands, agents, findings, live conflicts, approvals, merge, history.
 // Pure state changes happen inside `mutate`; model calls happen between mutations.
-import { mutate, load, create, storageMode } from "./store";
+import { mutate, load, create, storageMode, recordMembership } from "./store";
 import { ask, listModels, parseJSON, CALL_CAP, DEFAULT_MODEL, hasServerKey } from "./llm";
 import { newServer, person, FIXTURES, BUILD_FIXTURES, PR_FIXTURE, BUILD_PR_FIXTURE, AUDIENCE_CHOICE, AUDIENCE_RIPPLE } from "./seed";
 import { ancestors, contextIds, descendants, parentOf } from "./tree";
@@ -332,31 +332,50 @@ export async function createServer(name: string, template: "demo" | "blank" | "b
 
 export function toPublic(s: ServerState, version: number): PublicState {
   const { secrets, ...rest } = s;
+  // Account ids stay on the server; browsers only learn that a seat is tied to an account.
+  const people: ServerState["people"] = {};
+  for (const [id, p] of Object.entries(s.people)) {
+    const { uid, ...pub } = p;
+    people[id] = uid ? { ...pub, account: true } : pub;
+  }
+  rest.people = people;
   const keys: Record<string, boolean> = {};
   for (const k of Object.keys(secrets || {})) keys[k] = true;
   const live = (hasServerKey || Object.keys(keys).length > 0) && s.usage.calls < CALL_CAP;
   return { ...rest, keys, version, mode: { storage: storageMode, ai: live ? "live" : "scripted", serverKey: hasServerKey, cap: CALL_CAP, defaultModel: DEFAULT_MODEL } };
 }
 
-export async function join(ctx: Ctx, rawName: string) {
+export async function join(ctx: Ctx, rawName: string, uid: string | null = null) {
   const name = String(rawName || "").trim().slice(0, 24);
-  if (!name) return { error: "Enter your name." };
-  const res = await mutate(ctx.slug, (s) => {
-    let p = Object.values(s.people).find((x) => x.name.toLowerCase() === name.toLowerCase());
+  // A signed-in member is found by their account, from any device, without typing a name.
+  if (!name && !uid) return { error: "Enter your name." };
+  const res = await mutate(ctx.slug, (s): { error: string } | { id: string; catchUp: boolean; server: string } => {
+    let p = uid ? Object.values(s.people).find((x) => x.uid === uid) : undefined;
+    if (!p && !name) return { error: "Not a member yet." };
+    if (!p) {
+      const same = Object.values(s.people).find((x) => x.name.toLowerCase() === name.toLowerCase());
+      if (same?.uid) return { error: `${same.name} is a signed-in member. Sign in as ${same.name}, or pick another name.` };
+      p = same;
+      // Signing in claims a seat that was a name only until now.
+      if (p && uid) p.uid = uid;
+    }
     const returning = !!p && p.lastSeen > 0 && Date.now() - p.lastSeen > 90_000;
     if (!p) {
       let id = name.toLowerCase().replace(/\W/g, "") || "person";
       let n = 2;
       while (s.people[id] || s.agents[id]) id = id.replace(/\d+$/, "") + n++;
       p = s.people[id] = person(id, name);
+      if (uid) p.uid = uid;
     }
     const ch = s.conts[s.channelOrder[0]] as Channel;
     if (!ch.ownerId) ch.ownerId = p.id;
     const first = p.lastSeen === 0;
     p.lastSeen = Date.now();
     const busy = Object.values(s.conts).some((c) => c.messages.some((m) => m.atype === "person"));
-    return { id: p.id, catchUp: busy && (first || returning) };
+    return { id: p.id, catchUp: busy && (first || returning), server: s.name };
   });
+  if ("error" in res) return res;
+  if (uid) await recordMembership(uid, ctx.slug, res.id, res.server);
   if (res.catchUp) ctx.bg(postSummary(ctx, null, res.id));
   return { ok: true, id: res.id };
 }
@@ -372,10 +391,13 @@ export async function ping(slug: string, me: string) {
 
 type Body = Record<string, unknown> & { type: string };
 
-export async function act(ctx: Ctx, me: string, b: Body): Promise<Record<string, unknown>> {
+export async function act(ctx: Ctx, me: string, b: Body, uid: string | null = null): Promise<Record<string, unknown>> {
   const row = await load(ctx.slug);
   if (!row) return { error: "Server not found." };
-  if (!row.state.people[me]) return { error: "Join first." };
+  const who = row.state.people[me];
+  if (!who) return { error: "Join first." };
+  // A seat tied to an account only acts for that account.
+  if (who.uid && who.uid !== uid) return { error: `Sign in as ${who.name} to act as them.` };
   const str = (k: string) => String(b[k] ?? "");
   switch (b.type) {
     case "send": return send(ctx, me, str("cid"), str("text"));

@@ -21,11 +21,20 @@ services:
         value: claude-sonnet-5-5
       - key: AICODEWITH_BASE_URL
         value: https://api.aicodewith.ai/v1
-      # per server, and across every server per day
+      # per server, and across every server per day. 400 a day keeps free-room AI
+      # under ~HK$1,030 a month at list price (founder/cfo.md); 2,000 could cost ~HK$5,160.
       - key: SYNAPSIS_MAX_CALLS
         value: "150"
       - key: SYNAPSIS_DAILY_MAX_CALLS
-        value: "2000"
+        value: "400"
+      # Saved rooms and accounts. Enter these in the Render dashboard (sync: false);
+      # until they are set, the app stays in local mode (rooms in memory, no accounts).
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
 
   # Marketing site (site/): plain static HTML, CSS and two videos.
   - type: web
