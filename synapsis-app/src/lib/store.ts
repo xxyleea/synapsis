@@ -5,10 +5,11 @@
 import { EventEmitter } from "node:events";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { ServerState } from "./types";
+import { cleanSupabaseUrl } from "./sbUrl";
 
-const URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
-export const storageMode: "local" | "supabase" = URL && SERVICE && !URL.includes("YOUR_") ? "supabase" : "local";
+const URL = cleanSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
+const SERVICE = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+export const storageMode: "local" | "supabase" = URL && SERVICE && !SERVICE.includes("YOUR_") ? "supabase" : "local";
 
 type Row = { state: ServerState; version: number };
 

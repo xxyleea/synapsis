@@ -3,15 +3,16 @@
 // otherwise every helper is a no-op and people join by name, as before.
 import { useEffect, useState } from "react";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { cleanSupabaseUrl } from "./sbUrl";
 
 let client: SupabaseClient | null | undefined;
 
 /** One shared browser client for realtime and sign-in, or null in local mode. */
 export function browserSb(): SupabaseClient | null {
   if (client !== undefined) return client;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
-  client = url && anon && !url.includes("YOUR_") ? createClient(url, anon) : null;
+  const url = cleanSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const anon = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "").trim();
+  client = url && anon && !anon.includes("YOUR_") ? createClient(url, anon) : null;
   return client;
 }
 
