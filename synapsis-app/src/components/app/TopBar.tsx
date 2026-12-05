@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Channel, Thread } from "@/lib/types";
 import { modelFor, money, nameOf } from "@/lib/decisions";
 import { Avatar, SideIcon, fmtCost, fmtTok, useUI } from "./ui";
-import { childrenOf } from "@/lib/tree";
+import { childrenOf, descendants } from "@/lib/tree";
+import { isMine } from "@/lib/decisions";
 
 function useOutside(open: boolean, close: () => void) {
   const ref = useRef<HTMLDivElement>(null);
@@ -20,6 +21,28 @@ function useOutside(open: boolean, close: () => void) {
 
 const SplitIcon = () => <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden><path d="M3 2v4a3 3 0 0 0 3 3h7M3 6v8M10 6l3 3-3 3" /></svg>;
 const MergeIcon = () => <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden><path d="M3 2v3a4 4 0 0 0 4 4h0a4 4 0 0 1 4 4v1M13 2v3a4 4 0 0 1-4 4M9 12l2 2 2-2" /></svg>;
+
+/** Decisions settled vs. still open, counted the way Home and the badges count them.
+ *  Home: the ones you decide. A channel or sub-thread: everything in it and below it. */
+function Progress({ cid }: { cid: string | null }) {
+  const { S, me, items } = useUI();
+  const scope = cid ? new Set([cid, ...descendants(S, cid).map((d) => d.id)]) : null;
+  const inScope = (id: string) => !scope || scope.has(id);
+  const open = items.filter((i) => inScope(i.cid) && (scope || isMine(i, me))).length;
+  const conflicted = new Set(Object.values(S.conflicts).flatMap((c) => c.findingIds));
+  const settledFindings = Object.values(S.findings).filter((f) =>
+    (f.status === "approved" || f.status === "rejected") && f.decidedBy && !conflicted.has(f.id) && inScope(f.tid) && (scope || f.decidedBy === me)).length;
+  const settledConflicts = Object.values(S.conflicts).filter((c) =>
+    c.state === "resolved" && inScope(c.channelId) && (scope || c.resolvedBy === me)).length;
+  const done = settledFindings + settledConflicts, total = done + open;
+  if (!total) return null;
+  return (
+    <span className="prog" title={`${done} of ${total} decisions settled${open ? ` · ${open} still open` : " · ready to merge"}`}>
+      <span className="bar"><i style={{ width: `${Math.round((done / total) * 100)}%` }} /></span>
+      <span><b>{done}/{total}</b> settled</span>
+    </span>
+  );
+}
 
 /** Token count for the whole server, with a breakdown per agent. */
 function TokenMeter() {
@@ -107,6 +130,7 @@ export function TopBar({ onSide, onPanel }: { onSide: () => void; onPanel: () =>
       <span className="n">{title}</span>
       <span className="d">{desc}</span>
       <div className="tools">
+        <Progress cid={c ? c.id : null} />
         <TokenMeter />
         {c && (
           <button className="tbtn" onClick={() => ui.setModal({ type: "split", cid: c.id })} title={c.type === "channel" ? "Split this channel into sub-threads, each with an owner and an agent" : "Split this sub-thread into smaller sub-threads. They read its decisions; their own stay with them."}><SplitIcon /><span className="lb">Split</span></button>

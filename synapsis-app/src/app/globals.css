@@ -84,6 +84,11 @@ main{display:flex;flex-direction:column;background:var(--p2);min-width:0;min-hei
 .top .tools{display:flex;align-items:center;gap:8px;flex:none;position:relative}
 .tbtn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border-radius:9px;border:1px solid var(--line2);font-size:13px;font-weight:600;color:var(--tx);white-space:nowrap}
 .tbtn:hover{background:var(--hi)}
+.prog{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--mut);white-space:nowrap;margin-right:4px}
+.prog b{color:var(--tx);font-weight:600}
+.prog .bar{width:56px;height:4px;border-radius:2px;background:var(--hi);overflow:hidden}
+.prog .bar i{display:block;height:100%;background:var(--acc);border-radius:2px;transition:width .4s ease}
+@media (max-width:760px){.prog{display:none}}
 .tbtn svg{opacity:.8}
 .tbtn.icon{width:32px;padding:0;justify-content:center}
 .tbtn.mobile{display:none}
