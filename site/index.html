@@ -29,7 +29,7 @@
   <section class="hero wrap">
     <h1 data-zh="AI 现在还是一个人在用。<br><em>我们让整个团队一起用。</em>">AI is still single-player.<br><em>We make it multiplayer.</em></h1>
     <p class="lead" data-zh="团队和 AI 智能体在同一个实时空间里协作。智能体起草，人来批准，每个智能体都基于团队定下的内容继续工作。">Your team and its agents in one live room. Agents draft, people approve, and every agent builds on what the team agreed.</p>
-    <a class="btn" href="https://synapsis-1xom.onrender.com/try" data-zh="试用在线演示">Try the live demo</a>
+    <a class="btn" href="https://synapsis-1xom.onrender.com/" data-zh="试用在线演示">Try the live demo</a>
     <p class="note" data-zh="无需注册，无需 API 密钥，会为你单独开一个演示空间。<a href=&quot;#aha&quot;>或者先在这里点一下试试 ↓</a>">No sign-up, no API key. Opens your own demo room. <a href="#aha">Or try one click here ↓</a></p>
   </section>
 
@@ -99,7 +99,7 @@
   <section class="end wrap">
     <h2 data-zh="你的空间已经准备好了。">Your room is waiting.</h2>
     <p class="lead" style="margin-top:-12px" data-zh="两分钟，无需注册。">Two minutes, no sign-up.</p>
-    <a class="btn" href="https://synapsis-1xom.onrender.com/try" data-zh="试用在线演示">Try the live demo</a>
+    <a class="btn" href="https://synapsis-1xom.onrender.com/" data-zh="试用在线演示">Try the live demo</a>
   </section>
 </main>
 
@@ -145,7 +145,7 @@ function applyLang(){
   document.documentElement.lang=ZH?'zh-CN':'en';
   document.title=T('Synapsis: your team and its agents, in one room','Synapsis：团队和 AI 智能体，在同一个空间里');
   document.querySelectorAll('[data-zh]').forEach(el=>{if(el.dataset.en===undefined)el.dataset.en=el.innerHTML;el.innerHTML=ZH?el.dataset.zh:el.dataset.en});
-  document.querySelectorAll('a[href*="onrender.com/try"]').forEach(a=>{a.href=a.href.replace(/\?lang=zh$/,'')+(ZH?'?lang=zh':'')});
+  document.querySelectorAll('a[href*="synapsis-1xom.onrender.com"]').forEach(a=>{a.href=a.href.replace(/\?lang=zh$/,'')+(ZH?'?lang=zh':'')});
   document.querySelectorAll('.langt [data-l]').forEach(s=>s.classList.toggle('on',(s.dataset.l==='zh')===ZH));
   document.querySelector('.langt').setAttribute('aria-label',ZH?'Switch to English':'切换到中文');
   reset();
