@@ -1,0 +1,84 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>4 · Synapse map</title><link rel="stylesheet" href="base.css">
+<style>
+body{background:radial-gradient(ellipse at 40% 45%,#17120f 0,var(--bg) 60%)}
+.top{position:fixed;left:20px;right:440px;top:16px;display:flex;align-items:center;gap:12px;z-index:2}
+.top .t{font-weight:700;font-size:16px}
+.top .g{color:var(--mut)}
+.seg{display:flex;margin-left:auto;background:var(--p1);border:1px solid var(--line);border-radius:10px;padding:3px}
+.seg span{padding:5px 12px;border-radius:7px;font-size:13px;color:var(--mut)}.seg .on{background:var(--hi);color:var(--tx)}
+.legend{position:fixed;left:20px;top:64px;display:flex;gap:14px;font-size:12px;color:var(--mut);z-index:2}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
+svg.map{position:fixed;left:0;top:0}
+.node{font:600 13px Inter;fill:var(--tx)}
+.nsub{font:500 11px Inter;fill:var(--mut)}
+.pill{position:fixed;left:572px;top:468px;background:var(--p2);border:1px solid rgba(255,93,108,.6);border-radius:14px;padding:12px 14px;width:268px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.pill .h{font-weight:700;display:flex;gap:8px;align-items:center}
+.pill p{font-size:12px;color:var(--mut);margin:4px 0 10px}
+.drawer{position:fixed;right:0;top:0;bottom:0;width:420px;background:var(--p1);border-left:1px solid var(--line);display:flex;flex-direction:column}
+.dh{padding:18px 20px;border-bottom:1px solid var(--line)}
+.dh .t{font-weight:700;font-size:16px;display:flex;align-items:center;gap:8px}
+.dh .s{font-size:12px;color:var(--mut);margin-top:4px;display:flex;gap:8px;align-items:center}
+.feed{flex:1;padding:16px 20px;display:flex;flex-direction:column;justify-content:flex-end;gap:14px}
+.m{display:flex;gap:10px}.m b{font-size:13px}.m .tm{font-size:11px;color:var(--dim);margin-left:6px}.m p{font-size:13px;color:#d6d6dc}
+.fc{margin-top:8px;border:1px solid var(--line2);border-radius:12px;padding:12px;background:var(--card)}
+.fc .t{font-weight:500}.fc .a{font:600 14px "JetBrains Mono";margin-top:4px}
+.fc .r{display:flex;gap:6px;margin-top:10px;align-items:center}
+.ico{width:30px;height:30px;border-radius:8px;border:1px solid var(--line2);display:grid;place-items:center;color:var(--mut);font-size:13px}
+.comp{margin:0 16px 16px;border:1px solid var(--line2);border-radius:12px;padding:12px 14px;color:var(--dim);font-size:13px}
+.time{position:fixed;left:20px;right:440px;bottom:18px;background:var(--p1);border:1px solid var(--line);border-radius:14px;padding:12px 16px;display:flex;align-items:center;gap:14px}
+.track{flex:1;height:30px;position:relative}
+.track .l{position:absolute;left:0;right:0;top:14px;height:2px;background:var(--line2)}
+.track .tk{position:absolute;top:9px;width:12px;height:12px;border-radius:50%;background:var(--ok);border:2px solid var(--p1)}
+.track .tk.r{background:var(--bad)}.track .tk.now{background:var(--acc);box-shadow:0 0 0 5px var(--accS)}
+.track .tt{position:absolute;top:-16px;font-size:11px;color:var(--mut);transform:translateX(-40%);white-space:nowrap}
+</style></head><body>
+<div class="top"><div class="logo"></div><span class="t">Campus App Team</span><span class="g">Launch our campus app at 3 universities · HK$35k / 50k</span>
+  <div class="seg"><span class="on">Map</span><span>Chat</span><span>Memory</span></div></div>
+<div class="legend"><span><i style="background:var(--tx)"></i>People</span><span><i style="background:#9aa"></i>Agents</span><span><i style="background:var(--ok)"></i>Decided</span><span><i style="background:var(--acc)"></i>Waiting</span><span><i style="background:var(--bad)"></i>Conflict</span></div>
+<svg class="map" width="1020" height="840" viewBox="0 0 1020 840">
+  <defs><radialGradient id="glow"><stop offset="0" stop-color="#ff7a45" stop-opacity=".35"/><stop offset="1" stop-color="#ff7a45" stop-opacity="0"/></radialGradient>
+  <radialGradient id="gg"><stop offset="0" stop-color="#5ad08a" stop-opacity=".35"/><stop offset="1" stop-color="#5ad08a" stop-opacity="0"/></radialGradient></defs>
+  <!-- links -->
+  <g stroke="rgba(255,255,255,.12)" stroke-width="1.5" fill="none">
+    <path d="M500 420 L300 260"/><path d="M500 420 L720 260"/><path d="M500 420 L500 640"/>
+    <path d="M300 260 L180 170"/><path d="M300 260 L210 330"/><path d="M720 260 L840 170"/><path d="M720 260 L830 340"/>
+    <path d="M500 640 L380 720"/><path d="M500 640 L620 720"/>
+  </g>
+  <path d="M300 260 Q 510 180 720 260" stroke="#ff5d6c" stroke-width="2.5" fill="none" stroke-dasharray="6 6"/>
+  <g stroke="rgba(90,208,138,.5)" stroke-width="1.5" fill="none"><path d="M180 170 L120 110"/><path d="M380 720 L300 780"/></g>
+  <!-- goal -->
+  <circle cx="500" cy="420" r="90" fill="url(#glow)"/>
+  <circle cx="500" cy="420" r="46" fill="#1b1b20" stroke="#ff7a45" stroke-width="2"/>
+  <text x="500" y="416" text-anchor="middle" class="node"># launch</text><text x="500" y="433" text-anchor="middle" class="nsub">goal · owner Lia</text>
+  <!-- subthreads -->
+  <circle cx="300" cy="260" r="34" fill="#1b1b20" stroke="#ff5d6c" stroke-width="2"/><text x="300" y="257" text-anchor="middle" class="node">growth</text><text x="300" y="273" text-anchor="middle" class="nsub">HK$35k</text>
+  <circle cx="720" cy="260" r="34" fill="#22222a" stroke="#ff5d6c" stroke-width="2.5"/><circle cx="720" cy="260" r="42" fill="none" stroke="#ff7a45" stroke-opacity=".5"/><text x="720" y="257" text-anchor="middle" class="node">pricing</text><text x="720" y="273" text-anchor="middle" class="nsub">HK$25k</text>
+  <circle cx="500" cy="640" r="30" fill="#1b1b20" stroke="rgba(255,255,255,.2)" stroke-width="1.5"/><text x="500" y="644" text-anchor="middle" class="node">pitch-deck</text>
+  <!-- people / agents -->
+  <circle cx="180" cy="170" r="18" fill="#3b2a31"/><text x="180" y="174" text-anchor="middle" style="font:700 11px Inter;fill:#ffb3c1">L</text><text x="180" y="204" text-anchor="middle" class="nsub">Lia</text>
+  <rect x="192" y="312" width="36" height="36" rx="9" fill="#24242b" stroke="rgba(255,255,255,.15)"/><text x="210" y="334" text-anchor="middle" class="node">G</text><text x="210" y="364" text-anchor="middle" class="nsub">Growth Agent · typing</text>
+  <circle cx="840" cy="170" r="18" fill="#1f3037"/><text x="840" y="174" text-anchor="middle" style="font:700 11px Inter;fill:#9fd8ea">U</text><text x="840" y="204" text-anchor="middle" class="nsub">Utku</text>
+  <rect x="812" y="322" width="36" height="36" rx="9" fill="#24242b" stroke="rgba(255,255,255,.15)"/><text x="830" y="344" text-anchor="middle" class="node">P</text><text x="830" y="374" text-anchor="middle" class="nsub">Pricing Agent</text>
+  <rect x="362" y="702" width="36" height="36" rx="9" fill="#24242b" stroke="rgba(255,255,255,.15)"/><text x="380" y="724" text-anchor="middle" class="node">✦</text>
+  <rect x="602" y="702" width="36" height="36" rx="9" fill="#24242b" stroke="rgba(255,255,255,.15)" stroke-dasharray="3 3"/><text x="620" y="725" text-anchor="middle" class="nsub">+ agent</text>
+  <!-- decisions (stars) -->
+  <circle cx="120" cy="110" r="22" fill="url(#gg)"/><circle cx="120" cy="110" r="6" fill="#5ad08a"/><text x="134" y="98" class="nsub">HKU first</text>
+  <circle cx="300" cy="780" r="22" fill="url(#gg)"/><circle cx="300" cy="780" r="6" fill="#5ad08a"/><text x="250" y="806" class="nsub">First-years in week 1</text>
+</svg>
+<div class="pill"><div class="h"><span class="bad">⚡</span>Over budget by HK$10k</div><p>growth + pricing = HK$60k of HK$50k. Pick one to keep.</p><button class="btn">Resolve</button></div>
+<div class="time"><span class="lbl">History</span><div class="track"><span class="l"></span>
+  <span class="tk" style="left:8%"></span><span class="tt" style="left:8%">16:58</span>
+  <span class="tk" style="left:30%"></span><span class="tt" style="left:30%">17:05</span>
+  <span class="tk r" style="left:52%"></span><span class="tt" style="left:52%">17:08</span>
+  <span class="tk now" style="left:80%"></span><span class="tt" style="left:80%">now</span></div><span class="link">Return to a point</span></div>
+<div class="drawer">
+  <div class="dh"><div class="t"><span class="mut">#</span>pricing<span class="chip bad" style="margin-left:auto">In conflict</span></div><div class="s"><span class="av sm utku">U</span>Utku owns it · <span class="av sm ai">P</span>Pricing Agent · speaks when @mentioned</div></div>
+  <div class="feed">
+    <div class="m"><div class="av utku">U</div><div><b>Utku</b><span class="tm">17:10</span><p><span class="men">@Pricing</span> what gets students to try it?</p></div></div>
+    <div class="m"><div class="av ai">P</div><div><b>Pricing Agent</b><span class="tm">17:12</span><p>A 50% first-month discount drives trial.</p>
+      <div class="fc"><div class="t">50% off the first month for everyone</div><div class="a">HK$25,000</div><div class="r"><span class="chip">AI suggests: re-plan, over budget</span><span style="margin-left:auto" class="ico">✎</span><span class="ico">✕</span><span class="ico">✓</span></div></div></div></div>
+  </div>
+  <div class="comp">Message #pricing · <span class="men">@</span> to steer</div>
+</div>
+<script>document.querySelectorAll('.logo').forEach(l=>l.innerHTML='<svg width="18" height="18" viewBox="0 0 20 20"><circle cx="5" cy="6" r="2.4" fill="#fff"/><circle cx="15" cy="6" r="2.4" fill="#fff"/><circle cx="10" cy="15" r="2.4" fill="#fff"/><path d="M5 6L15 6L10 15Z" stroke="#fff" stroke-width="1.5" fill="none"/></svg>')</script>
+</body></html>

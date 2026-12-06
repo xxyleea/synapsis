@@ -1,0 +1,99 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Inbox</title><link rel="stylesheet" href="../v2/base.css">
+<style>
+.app{display:grid;grid-template-columns:232px 1fr 320px;height:100vh}
+nav{background:var(--p1);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px 10px}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 6px 16px;font-weight:700}
+.brand small{display:block;font-weight:500;color:var(--mut);font-size:12px}
+.ni{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;color:var(--mut);font-weight:500}
+.ni.on{background:var(--hi);color:var(--tx)}
+.ni .n{margin-left:auto;font-size:12px;font-weight:700;background:var(--acc);color:#1a0d06;border-radius:999px;padding:0 7px}
+.ni .c{margin-left:auto;font-size:12px}
+.ni.sub{padding-left:28px;font-size:13px}
+.sec{padding:18px 10px 6px}
+.ic{width:16px;text-align:center;opacity:.8}
+.me{margin-top:auto;display:flex;align-items:center;gap:10px;padding:10px 6px 0;border-top:1px solid var(--line)}
+main{display:flex;flex-direction:column;padding:28px 44px;gap:22px;overflow:hidden}
+.hd{display:flex;align-items:flex-end;gap:16px}
+.hd h1{font-size:24px;font-weight:700;letter-spacing:-.02em}
+.hd .sub{color:var(--mut);margin-top:2px}
+.prog{margin-left:auto;text-align:right;font-size:12px;color:var(--mut)}
+.dots{display:flex;gap:4px;margin-top:6px;justify-content:flex-end}
+.dots i{width:22px;height:6px;border-radius:3px;background:var(--hi)}.dots i.d{background:var(--ok)}.dots i.c{background:var(--acc)}
+.focus{background:var(--p2);border:1px solid var(--line2);border-radius:18px;padding:24px;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+.ft{display:flex;align-items:center;gap:10px;color:var(--mut);font-size:13px}
+.focus h2{font-size:21px;font-weight:700;letter-spacing:-.01em;margin:12px 0 4px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0}
+.tile{border:1.5px solid var(--line2);border-radius:14px;padding:16px;position:relative}
+.tile.sel{border-color:var(--acc);background:var(--accS)}
+.tile .r{position:absolute;top:14px;right:14px;width:18px;height:18px;border-radius:50%;border:2px solid var(--line2)}
+.tile.sel .r{border:5px solid var(--acc)}
+.tile .w{font-size:12px;color:var(--mut);display:flex;gap:6px;align-items:center}
+.tile .t{font-weight:600;margin:8px 0 10px;padding-right:20px}
+.tile .a{font:600 20px "JetBrains Mono"}
+.tile .o{font-size:12px;color:var(--mut);margin-top:6px}
+.bar{height:10px;border-radius:5px;background:var(--hi);display:flex;overflow:hidden;position:relative}
+.bar .g{width:58.3%;background:var(--ok)}.bar .p{width:25%;background:var(--acc)}
+.bar .cap2{position:absolute;left:83.3%;top:-4px;bottom:-4px;width:2px;background:var(--tx)}
+.bl{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:6px}
+.fa{display:flex;align-items:center;gap:18px;margin-top:20px}
+.ctx{display:flex;align-items:center;gap:10px;margin-top:16px;padding:10px 12px;border-radius:10px;background:var(--p1);border:1px solid var(--line);font-size:13px;color:var(--mut)}.ctx .avs{display:flex}.ctx .avs .av{margin-left:-4px;border:2px solid var(--p1)}
+.keys{display:flex;gap:14px;margin-left:auto;font-size:12px;color:var(--mut);align-items:center}
+.queue .lbl{margin-bottom:8px}
+.q{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);margin-bottom:8px;background:var(--p1)}
+.q .t{font-weight:500}.q .s{font-size:12px;color:var(--mut)}
+.q .r{margin-left:auto;display:flex;gap:8px;align-items:center}
+aside{background:var(--p1);border-left:1px solid var(--line);display:flex;flex-direction:column}
+.ah{padding:18px 20px 12px;border-bottom:1px solid var(--line)}
+.ah .t{font-weight:600}.ah .s{font-size:12px;color:var(--mut)}
+.tabs{display:flex;gap:16px;margin-top:12px;font-size:13px;color:var(--mut)}
+.tabs .on{color:var(--tx);box-shadow:0 2px 0 var(--acc);padding-bottom:6px}
+.chat{flex:1;padding:16px 20px;display:flex;flex-direction:column;gap:14px;justify-content:flex-end}
+.m{display:flex;gap:10px}.m b{font-weight:600;font-size:13px}.m .tm{font-size:11px;color:var(--dim);margin-left:6px}
+.m p{font-size:13px;color:#d6d6dc;margin-top:1px}
+.src{border-left:2px solid var(--acc);padding-left:10px;margin-top:6px;font-size:12px;color:var(--mut)}
+.comp{margin:0 16px 16px;border:1px solid var(--line2);border-radius:12px;padding:12px 14px;color:var(--mut);font-size:13px;display:flex;align-items:center;gap:8px}
+.comp .s2{margin-left:auto}
+</style></head><body>
+<div class="app">
+<nav>
+  <div class="brand"><div class="logo"></div><div>Campus App Team<small>3 people · 4 agents</small></div></div>
+  <div class="ni on"><span class="ic">◉</span>Inbox<span class="n">3</span></div>
+    <div class="sec lbl">Channels</div>
+  <div class="ni"><span class="ic">#</span>launch</div>
+  <div class="ni sub">growth<span class="c"><span class="typing"><i></i><i></i><i></i></span></span></div>
+  <div class="ni sub">pricing<span class="c">Utku</span></div>
+  <div class="ni"><span class="ic">#</span>pitch-deck</div>
+    <div class="me"><div class="av lia">L<span class="dot"></span></div><div><div style="font-weight:600;font-size:13px">Lia</div><div class="mut" style="font-size:12px">Owner of #launch</div></div></div>
+</nav>
+<main>
+  <div class="hd">
+    <div><h1>Good afternoon, Lia</h1><div class="sub">3 things need you. Agents keep working while you decide.</div></div>
+    <div class="prog">2 of 5 decided today<div class="dots"><i class="d"></i><i class="d"></i><i class="c"></i><i></i><i></i></div></div>
+  </div>
+  <div class="focus">
+    <div class="ft"><span class="chip bad">Conflict</span>#launch · raised by Coordinator · 2 min ago<span style="margin-left:auto">1 of 3</span></div>
+    <h2>Growth and pricing don't fit in the budget together</h2>
+    <div class="mut">Pick what to keep. The other agent re-plans to fit what's left.</div>
+    <div class="tiles">
+      <div class="tile sel"><span class="r"></span><div class="w"><span class="av sm ai">G</span>#growth · owner Lia</div><div class="t">Campus ambassadors at HKU, CUHK and HKUST</div><div class="a">HK$35,000</div><div class="o">Pricing re-plans to fit HK$15,000</div></div>
+      <div class="tile"><span class="r"></span><div class="w"><span class="av sm ai">P</span>#pricing · owner Utku</div><div class="t">50% off the first month for every new user</div><div class="a">HK$25,000</div><div class="o">Growth re-plans to fit HK$25,000</div></div>
+    </div>
+    <div class="bar"><i class="g"></i><i class="p"></i><i class="cap2"></i></div>
+    <div class="bl"><span>HK$35k approved + HK$15k after re-plan</span><span>cap HK$50k</span></div>
+    <div class="ctx"><div class="avs"><div class="av sm ai">G</div><div class="av sm ai">P</div><div class="av sm utku">U</div></div><span>Utku: "I'd rather keep some discount, even if smaller."</span><span class="link" style="margin-left:auto">Open the conversation ↗</span></div>
+    <div class="fa">
+      <button class="btn lg">Keep growth</button>
+      <span class="link">Keep both for now</span>
+      <div class="keys"><span><span class="kbd">↵</span> confirm</span><span><span class="kbd">←</span><span class="kbd">→</span> choose</span><span><span class="kbd">S</span> later</span></div>
+    </div>
+  </div>
+  <div class="queue">
+    <div class="lbl">Up next</div>
+    <div class="q"><span class="chip acc">Finding</span><div><div class="t">Run a launch event in week 2 with student societies</div><div class="s">#growth · Growth Agent · suggests keep</div></div><div class="r"><span class="kbd">2</span></div></div>
+    <div class="q"><span class="chip">Steer</span><div><div class="t">Utku asked Pricing Agent for "students only" — you said "everyone"</div><div class="s">#pricing · instruction clash</div></div><div class="r"><span class="kbd">3</span></div></div>
+  </div>
+</main>
+<aside id="panel"></aside>
+</div>
+<script>document.querySelectorAll('.logo').forEach(l=>l.innerHTML='<svg width="18" height="18" viewBox="0 0 20 20"><circle cx="5" cy="6" r="2.4" fill="#fff"/><circle cx="15" cy="6" r="2.4" fill="#fff"/><circle cx="10" cy="15" r="2.4" fill="#fff"/><path d="M5 6L15 6L10 15Z" stroke="#fff" stroke-width="1.5" fill="none"/></svg>')</script>
+<script src="panel.js"></script><script>renderPanel(document.getElementById("panel"),(location.hash||"#members").slice(1))</script></body></html>
